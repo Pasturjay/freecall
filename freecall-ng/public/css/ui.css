@@ -12,7 +12,7 @@ label{color:#B9BFD3;font-weight:600;font-size:.9rem}
 .btn.stop{background:var(--r);color:#2A0804;border-color:var(--r)}
 .btn.ghost{background:transparent}
 .btn.small{min-height:36px;padding:.35em .9em;font-size:.88rem;border-width:1px}
-input[type=text],input[type=email],input[type=password],input[type=tel],input[type=time],input[type=number],select,textarea{background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--ink);border-radius:12px;font-size:16px;min-height:44px}
+input[type=text],input[type=email],input[type=password],input[type=tel],input[type=time],input[type=date],input[type=number],select,textarea{background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--ink);border-radius:12px;font-size:16px;min-height:44px}
 input:focus,select:focus,textarea:focus{border-color:var(--y);outline:0;box-shadow:0 0 0 3px rgba(245,184,0,.2)}
 select option{color:#111}
 .err{color:var(--r)}
@@ -145,3 +145,29 @@ body.caller{background:radial-gradient(70% 45% at 50% 0%,rgba(245,184,0,.2),tran
 @media(max-height:620px){.callbtn{width:140px;margin:8px auto}.caller h1{margin-bottom:.25em}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-width:560px){.bar .wrap>.row{flex-wrap:nowrap}.bar .wrap>.row a.btn{display:none}.bar .logo{font-size:1.05rem}}
+
+/* partnerships, pipeline chips */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--glass);color:var(--ink);border-radius:999px;padding:.4em .9em;font:inherit;font-size:.88rem;font-weight:600;cursor:pointer;min-height:36px}
+.chip b{color:var(--y);margin-left:4px}.chip:hover{background:rgba(255,255,255,.11)}
+.chip.on{background:rgba(245,184,0,.16);border-color:var(--y);color:var(--y)}
+h4{margin:0}
+.check{display:flex;gap:8px;align-items:center;margin:10px 0}
+.check input{width:auto;min-height:0}
+input[type=date]{color-scheme:dark}
+
+/* printing the traction report */
+@page{margin:14mm}
+@media print{
+  html,body{background:#fff!important;color:#111!important}
+  .bar,.tabs,.scrim,.burger,.noprint,.toast,.livepill,.snd{display:none!important}
+  #root:has(>.tabs){display:block!important;padding:0!important}
+  #root>.wrap,#root>.main{padding:0!important;max-width:none!important}
+  .report,.report *{color:#111!important;border-color:#bbb!important;background:transparent!important;box-shadow:none!important;animation:none!important}
+  .report .muted,.report small,.report em{color:#555!important}
+  .report .chart .col i{background:#555!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .kpi,.glass,.report tr{break-inside:avoid}
+  .scroll{overflow:visible!important;border:0!important}
+  .tbl{font-size:9pt}
+  .grid2{display:block!important}
+}

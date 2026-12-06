@@ -1,11 +1,12 @@
 // freecall.ng platform admin: overview, businesses, users, plans, settings, admins, activity log.
 import { sb, configured, $, $$, esc, fmtTime, fmtDur, toast, configMissingHTML, initNav } from './lib.js';
 import { renderAuth, isRecoveryLink } from './auth.js';
+import { requestMsg, loiLetter, mou } from './templates.js';
 
 const root = $('#root');
 let session = null, tab = 'overview', plans = [], openAfter = null, liveTimer = null, fullTimer = null;
 const authOpts = { redirectPath: '/admin', allowSignup: false, signInTitle: 'Admin sign in', brand: 'freecall.ng admin', note: 'Platform admins only.', onPasswordChanged: () => route() };
-const TABS = [['overview', 'Overview'], ['businesses', 'Businesses'], ['users', 'Users'], ['waitlist', 'Waitlist'], ['plans', 'Plans'], ['settings', 'Settings'], ['admins', 'Admins'], ['log', 'Activity log']];
+const TABS = [['overview', 'Overview'], ['businesses', 'Businesses'], ['traction', 'Traction report'], ['users', 'Users'], ['waitlist', 'Waitlist'], ['plans', 'Plans'], ['settings', 'Settings'], ['admins', 'Admins'], ['log', 'Activity log']];
 
 async function api(name, args) {
   const { data, error } = await sb.rpc(name, args || {});
@@ -25,6 +26,15 @@ function csv(name, rows) {
 
 const slugify = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 async function copy(t) { try { await navigator.clipboard.writeText(t); toast('Copied'); } catch { prompt('Copy this:', t); } }
+const STAGES = [['prospect', 'Prospect'], ['contacted', 'Contacted'], ['pilot', 'Pilot running'], ['loi_requested', 'LOI requested'], ['loi_received', 'LOI received'], ['declined', 'Declined']];
+const TYPES = [['ngo', 'NGO'], ['sme', 'Business (SME)'], ['faith', 'Faith-based'], ['school', 'School'], ['clinic', 'Clinic'], ['government', 'Government'], ['other', 'Other']];
+const stageName = (k) => (STAGES.find((x) => x[0] === k) || [0, k || ''])[1];
+const typeName = (k) => (TYPES.find((x) => x[0] === k) || [0, k ? k : 'Not set'])[1];
+const stageOpts = (sel) => STAGES.map(([k, l]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${l}</option>`).join('');
+const typeOpts = (sel, blank = 'Not set') => `<option value="">${blank}</option>` + TYPES.map(([k, l]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${l}</option>`).join('');
+const stagePill = (k) => `<span class="pill ${k === 'loi_received' ? 'go' : k === 'declined' ? 'stop' : k === 'pilot' || k === 'loi_requested' ? 'warn' : ''}">${esc(stageName(k))}</span>`;
+const todayISO = () => new Date().toISOString().slice(0, 10);
+const dueDay = (d) => d && d < todayISO();
 const ROLES = ['owner', 'admin', 'agent'];
 const roleOpts = (sel) => ROLES.map((r) => `<option value="${r}" ${r === sel ? 'selected' : ''}>${r[0].toUpperCase() + r.slice(1)}</option>`).join('');
 const planOpts = (sel) => plans.map((p) => `<option value="${esc(p.code)}" ${p.code === sel ? 'selected' : ''}>${esc(p.name)} (${money(p.price_usd)})</option>`).join('');
@@ -79,7 +89,7 @@ function open(k) {
   tab = k; clearInterval(liveTimer); clearInterval(fullTimer);
   $('#tabs').innerHTML = TABS.map(([id, l]) => `<button role="tab" data-k="${id}" aria-selected="${id === k}">${l}</button>`).join('');
   $$('#tabs button').forEach((b) => (b.onclick = () => open(b.dataset.k)));
-  ({ overview, businesses, users, waitlist, plans: plansTab, settings, admins, log }[k])();
+  ({ overview, businesses, traction, users, waitlist, plans: plansTab, settings, admins, log }[k])();
   if (openAfter) { const f = openAfter; openAfter = null; f(); }
 }
 
@@ -97,7 +107,7 @@ const kpi = (n, l, sfx = '') => `<div class="kpi"><b><span data-n="${Number(n) |
 
 async function overview() {
   $('#panel').innerHTML = '<p class="muted">Loading…</p>';
-  const [o, wl, lv] = await Promise.all([api('admin_overview'), api('admin_waitlist', { p_limit: 1 }), api('admin_live')]);
+  const [o, wl, lv, pl] = await Promise.all([api('admin_overview'), api('admin_waitlist', { p_limit: 1 }), api('admin_live'), api('admin_pipeline')]);
   const rate = o.calls_30d ? Math.round((o.answered_30d / o.calls_30d) * 100) : 0;
   const max = Math.max(1, ...o.daily.map((d) => d.calls));
   const hello = new Date().toLocaleTimeString([], { timeZone: 'Africa/Lagos', hour: 'numeric' });
@@ -108,6 +118,13 @@ async function overview() {
       <div class="glass"><h3>Right now</h3><div id="livecalls"></div></div>
       <div class="glass"><h3>Answer rate (30 days)</h3><div class="gauge"><div class="ring" style="--p:${rate}"><span>${rate}%</span></div>
         <div class="muted" style="font-size:.92rem">${o.answered_30d} of ${o.calls_30d} calls answered<br>${o.minutes_30d} minutes talked<br>${o.messages_30d} messages left</div></div></div>
+    </div>
+    <div class="grid2">
+      <div class="glass"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Letters of intent</h3><button class="btn small ghost" id="tgt">Target: ${pl.target}</button></div>
+        <div class="gauge" style="margin-top:12px"><div class="ring" style="--p:${Math.min(100, Math.round((pl.loi_received / pl.target) * 100))}"><span>${pl.loi_received}</span></div>
+          <div class="muted" style="font-size:.92rem">${pl.loi_received} of ${pl.target} received<br>${pl.loi_requested} requested, waiting<br>${pl.mou_signed} pilot agreements signed</div></div>
+        <div class="chips" style="margin-top:14px">${STAGES.map(([k, l]) => `<button class="chip" data-stage="${k}">${l} <b>${pl.stages[k] || 0}</b></button>`).join('')}</div></div>
+      <div class="glass"><h3>Follow-ups due</h3>${pl.due.length ? pl.due.map((x) => `<div class="livecall ${dueDay(x.next_follow_up) ? 'w' : ''}"><span><b>${esc(x.name)}</b><br><small class="muted">${esc(stageName(x.stage))} · ${dueDay(x.next_follow_up) ? 'overdue since ' : 'due '}${esc(x.next_follow_up)}</small></span><button class="btn small" data-fu="${esc(x.id)}">Open</button></div>`).join('') : '<p class="muted" style="margin:0">Nothing due in the next 3 days. Set a follow-up date on an organisation and it shows here.</p>'}</div>
     </div>
     <div class="kpis">${kpi(o.businesses, 'businesses')}${kpi(o.users, 'user accounts')}${kpi(o.active_businesses_30d, 'active in 30 days')}${kpi(o.new_businesses_7d, 'new this week')}${kpi(o.calls_7d, 'calls (7 days)')}${kpi(o.calls_30d, 'calls (30 days)')}${kpi(o.suspended, 'suspended')}${kpi(wl.total, 'on the waitlist')}</div>
     ${o.roles ? `<div class="kpis">${kpi(o.roles.platform_admins, 'platform admins')}${kpi(o.roles.owners, 'business owners')}${kpi(o.roles.admins, 'business admins')}${kpi(o.roles.agents, 'agents')}${kpi(o.roles.unassigned, 'users with no business')}${kpi(o.roles.open_invites, 'open invite codes')}</div>` : ''}
@@ -123,6 +140,9 @@ async function overview() {
       <div class="glass"><h3>Activity</h3><div class="feed" id="feed"></div></div>
     </div>`;
   $('#goOnboard').onclick = () => { openAfter = onboard; open('businesses'); };
+  $('#tgt').onclick = async () => { const v = Number(prompt('How many letters of intent are you aiming for?', pl.target)); if (v >= 1) { await api('admin_set_loi_target', { p_target: Math.round(v) }); overview(); } };
+  $$('[data-stage]').forEach((x) => (x.onclick = () => { bizStage = x.dataset.stage; open('businesses'); }));
+  $$('[data-fu]').forEach((x) => (x.onclick = () => { const id = x.dataset.fu; openAfter = () => bizDetail(id); open('businesses'); }));
   $('#goUsers').onclick = () => open('users');
   paintLive(lv, true);
   $$('#panel .kpi [data-n]').forEach(countUp);
@@ -152,11 +172,14 @@ function paintLive(lv, first) {
 }
 
 // ---------------- Businesses ----------------
-let bizRows = [], bizSearch = '';
+let bizRows = [], bizSearch = '', bizStage = '';
 async function businesses() {
-  $('#panel').innerHTML = `<h2>Businesses</h2>
+  api('admin_pipeline').then((pl) => { const el = $('#chips'); if (!el) return; const tot = Object.values(pl.stages).reduce((a, b) => a + Number(b), 0);
+    el.innerHTML = `<button class="chip ${bizStage === '' ? 'on' : ''}" data-st="">All <b>${tot}</b></button>` + STAGES.map(([k, l]) => `<button class="chip ${bizStage === k ? 'on' : ''}" data-st="${k}">${l} <b>${pl.stages[k] || 0}</b></button>`).join('');
+    $$('#chips .chip').forEach((c) => (c.onclick = () => { bizStage = c.dataset.st; businesses(); })); }).catch(() => {});
+  $('#panel').innerHTML = `<h2>Businesses and partners</h2><div class="chips" id="chips" style="margin-bottom:12px"></div>
     <div class="row"><input id="q" type="text" class="grow" placeholder="Search name, link or owner email" value="${esc(bizSearch)}" aria-label="Search businesses"><button class="btn small" id="csv">Export CSV</button><button class="btn dark small" id="onb">+ Onboard a business</button></div>
-    <div id="detail" style="margin-top:14px"></div><div class="scroll" style="margin-top:14px"><table class="tbl"><thead><tr><th>Business</th><th>Owner</th><th>Plan</th><th>Team</th><th>Calls 30d</th><th>Minutes 30d</th><th>Last call</th><th></th></tr></thead><tbody id="rows"><tr><td colspan="8">Loading…</td></tr></tbody></table></div>
+    <div id="detail" style="margin-top:14px"></div><div class="scroll" style="margin-top:14px"><table class="tbl"><thead><tr><th>Business</th><th>Type</th><th>Stage</th><th>Follow-up</th><th>Owner</th><th>Plan</th><th>Calls 30d</th><th>Minutes 30d</th><th>Last call</th><th></th></tr></thead><tbody id="rows"><tr><td colspan="10">Loading…</td></tr></tbody></table></div>
     <p><button class="btn small hidden" id="more">Load more</button></p>`;
   let t; $('#q').oninput = () => { clearTimeout(t); t = setTimeout(() => { bizSearch = $('#q').value; loadBiz(true); }, 350); };
   $('#csv').onclick = () => csv('businesses.csv', bizRows);
@@ -166,18 +189,24 @@ async function businesses() {
 }
 
 // Create a business for a client and hand over the owner code or confirm the owner.
-function onboard() {
+const guessType = (t) => { t = String(t || '').toLowerCase(); return /ngo|non-?gov|charity|foundation|nonprofit|non-profit/.test(t) ? 'ngo' : /church|mosque|faith|ministry/.test(t) ? 'faith' : /school|college|universit/.test(t) ? 'school' : /clinic|hospital|health|pharm/.test(t) ? 'clinic' : t ? 'sme' : ''; };
+function onboard(pre) {
+  const wl = pre && pre.wl ? pre.wl : null, c = wl ? String(wl.contact || '') : '';
   $('#detail').innerHTML = `<div class="detail"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Onboard a business</h3><button class="btn small ghost" id="close">Close</button></div>
     <p class="muted">Creates the call line for a client. If the owner already has an account and is not in a business, they become the owner now. Otherwise you get a one-time owner code to send them.</p>
     <form id="ob" novalidate><div class="row" style="align-items:flex-start">
-      <div class="grow"><label for="obn">Business name</label><input id="obn" type="text" maxlength="80" placeholder="Mama Ngozi's Kitchen"></div>
+      <div class="grow"><label for="obn">Business name</label><input id="obn" type="text" maxlength="80" placeholder="Mama Ngozi's Kitchen" value="${esc(wl ? wl.business : '')}"></div>
       <div class="grow"><label for="obs">Link name</label><input id="obs" type="text" maxlength="40" placeholder="mamangozi" autocapitalize="off"><small class="muted" id="obv"></small></div></div>
       <div class="row" style="align-items:flex-start"><div class="grow"><label for="obpl">Plan</label><select id="obpl">${planOpts('free')}</select></div>
-      <div class="grow"><label for="obe">Owner email (optional)</label><input id="obe" type="email" list="obfree" placeholder="owner@theirbusiness.com"><datalist id="obfree"></datalist></div></div>
-      <label for="obt">Private note (only admins see it)</label><textarea id="obt" maxlength="1000" placeholder="Who they are, how they found us, what was agreed"></textarea>
+      <div class="grow"><label for="obe">Owner email (optional)</label><input id="obe" type="email" list="obfree" placeholder="owner@theirbusiness.com" value="${c.includes('@') ? esc(c) : ''}"><datalist id="obfree"></datalist></div></div>
+      <div class="row" style="align-items:flex-start"><div class="grow"><label for="obty">Type of organisation</label><select id="obty">${typeOpts(wl ? guessType(wl.business_type) : '')}</select></div>
+      <div class="grow"><label for="obst">Pipeline stage</label><select id="obst">${stageOpts('pilot')}</select></div></div>
+      <label for="obt">Private note (only admins see it)</label><textarea id="obt" maxlength="1000" placeholder="Who they are, how they found us, what was agreed">${wl ? esc('From the waitlist. Contact: ' + c + (wl.business_type ? '. Type: ' + wl.business_type : '') + (wl.team_size ? '. Team: ' + wl.team_size : '') + (wl.calls_per_week ? '. Calls/week: ' + wl.calls_per_week : '')) : ''}</textarea>
       <p class="err" id="oberr" role="alert"></p><button class="btn dark" id="obgo">Create business</button></form></div>`;
   fillFreeUsers('obfree');
+  $('#obty').onchange = () => { if ($('#obty').value === 'ngo' && $('#obpl').value === 'free' && plans.some((p) => p.code === 'pilot')) $('#obpl').value = 'pilot'; };
   const upd = () => { $('#obv').textContent = location.host + '/' + ($('#obs').value || '…'); };
+  if (wl) { $('#obs').value = slugify(wl.business); upd(); }
   $('#obn').oninput = () => { if (!$('#obs').dataset.edited) { $('#obs').value = slugify($('#obn').value); upd(); } };
   $('#obs').oninput = () => { $('#obs').dataset.edited = '1'; upd(); };
   $('#close').onclick = () => { $('#detail').innerHTML = ''; };
@@ -189,6 +218,12 @@ function onboard() {
     $('#obgo').disabled = true;
     try {
       const res = await api('admin_create_business', { p_name: name, p_slug: $('#obs').value, p_plan: $('#obpl').value, p_owner_email: $('#obe').value, p_note: $('#obt').value });
+      try {
+        const extra = { org_type: $('#obty').value, stage: $('#obst').value };
+        if (c.includes('@')) extra.contact_email = c; else if (c) extra.contact_phone = c;
+        await api('admin_set_partnership', { p_id: res.id, p_data: extra });
+        if (wl) { await api('admin_waitlist_convert', { p_id: wl.id, p_business: res.id }); wlRows = wlRows.map((r) => (r.id === wl.id ? { ...r, converted_to: res.id } : r)); }
+      } catch { /* the business exists; partnership details can be set from Manage */ }
       onboarded(res, name); loadBiz(true);
     } catch (x) { err.textContent = x.message || 'Could not create the business.'; $('#obgo').disabled = false; }
   };
@@ -205,11 +240,12 @@ function onboarded(res, name) {
 }
 async function loadBiz(reset) {
   if (reset) bizRows = [];
-  const rows = await api('admin_businesses', { p_search: bizSearch, p_limit: 50, p_offset: bizRows.length });
+  const rows = await api('admin_businesses', { p_search: bizSearch, p_limit: 50, p_offset: bizRows.length, p_stage: bizStage });
   bizRows = bizRows.concat(rows);
   $('#rows').innerHTML = bizRows.map((b) => `<tr><td><b>${esc(b.name)}</b><br><a href="/${esc(b.slug)}" target="_blank" rel="noopener">/${esc(b.slug)}</a>${b.suspended ? ' <span class="pill stop">suspended</span>' : ''}</td>
-    <td>${esc(b.owner_email || '')}</td><td>${esc(b.plan)}</td><td>${b.members}</td><td>${b.calls_30d}</td><td>${b.minutes_30d}</td><td>${b.last_call ? esc(fmtTime(b.last_call)) : ''}</td>
-    <td><button class="btn small" data-id="${esc(b.id)}">Manage</button></td></tr>`).join('') || '<tr><td colspan="8">No businesses found.</td></tr>';
+    <td>${esc(typeName(b.org_type))}${b.exclude_from_metrics ? '<br><span class="pill">not counted</span>' : ''}</td><td>${stagePill(b.stage)}</td><td>${b.next_follow_up ? `<span class="${dueDay(b.next_follow_up) ? 'err' : ''}">${esc(b.next_follow_up)}</span>` : ''}</td>
+    <td>${esc(b.owner_email || '')}</td><td>${esc(b.plan)}</td><td>${b.calls_30d}</td><td>${b.minutes_30d}</td><td>${b.last_call ? esc(fmtTime(b.last_call)) : ''}</td>
+    <td><button class="btn small" data-id="${esc(b.id)}">Manage</button></td></tr>`).join('') || '<tr><td colspan="10">No businesses found.</td></tr>';
   $$('#rows button').forEach((b) => (b.onclick = () => bizDetail(b.dataset.id)));
   $('#more').classList.toggle('hidden', rows.length < 50);
 }
@@ -225,7 +261,40 @@ async function bizDetail(id, scroll = true) {
       <div class="grow"><label for="dn">Private admin note</label><textarea id="dn" maxlength="1000">${esc(b.admin_note || '')}</textarea></div></div>
     <p><button class="btn dark" id="dsave">Save changes</button> <a class="btn ghost" href="/${esc(b.slug)}" target="_blank" rel="noopener">Open call page</a></p>
 
-    <h3>Team and roles</h3>
+    <h3 style="margin-top:18px">Partnership and letter of intent</h3>
+    <div class="row" style="align-items:flex-start"><div class="grow"><label for="pt">Type of organisation</label><select id="pt">${typeOpts(b.org_type)}</select></div>
+      <div class="grow"><label for="ps">Pipeline stage</label><select id="ps">${stageOpts(b.stage)}</select></div>
+      <div class="grow"><label for="psec">Sector</label><input id="psec" type="text" maxlength="80" placeholder="Health, education, relief…" value="${esc(b.sector || '')}"></div></div>
+    <div class="row" style="align-items:flex-start"><div class="grow"><label for="pst">State</label><input id="pst" type="text" maxlength="60" value="${esc(b.state || '')}"></div>
+      <div class="grow"><label for="plg">LGA</label><input id="plg" type="text" maxlength="80" value="${esc(b.lga || '')}"></div></div>
+    <div class="row" style="align-items:flex-start"><div class="grow"><label for="psn">Person who signs (name)</label><input id="psn" type="text" maxlength="120" value="${esc(b.signatory_name || '')}"></div>
+      <div class="grow"><label for="pstt">Their title</label><input id="pstt" type="text" maxlength="120" value="${esc(b.signatory_title || '')}"></div></div>
+    <div class="row" style="align-items:flex-start"><div class="grow"><label for="pce">Contact email</label><input id="pce" type="email" maxlength="160" value="${esc(b.contact_email || '')}"></div>
+      <div class="grow"><label for="pcp">Contact phone or WhatsApp</label><input id="pcp" type="tel" maxlength="40" value="${esc(b.contact_phone || '')}"></div></div>
+    <div class="row" style="align-items:flex-start">
+      <div class="grow"><label for="pd1">Pilot started</label><input id="pd1" type="date" value="${esc(b.pilot_started_on || '')}"></div>
+      <div class="grow"><label for="pd2">LOI requested</label><input id="pd2" type="date" value="${esc(b.loi_requested_on || '')}"></div>
+      <div class="grow"><label for="pd3">LOI received</label><input id="pd3" type="date" value="${esc(b.loi_received_on || '')}"></div></div>
+    <div class="row" style="align-items:flex-start">
+      <div class="grow"><label for="pd4">Pilot agreement signed</label><input id="pd4" type="date" value="${esc(b.mou_signed_on || '')}"></div>
+      <div class="grow"><label for="pd5">Accepted recording and privacy terms</label><input id="pd5" type="date" value="${esc(b.terms_accepted_on || '')}"></div>
+      <div class="grow"><label for="pd6">Follow up on</label><input id="pd6" type="date" value="${esc(b.next_follow_up || '')}"></div></div>
+    <label class="check"><input type="checkbox" id="pex" ${b.exclude_from_metrics ? 'checked' : ''}> Do not count in reports (test or internal account)</label>
+    <p><button class="btn dark" id="psave">Save partnership details</button></p>
+
+    <h4 style="margin:16px 0 6px">Signed letter</h4>
+    <div class="row" id="loirow">${b.loi_path ? '<button class="btn small" id="loiview">View signed letter</button><button class="btn small ghost" id="loidel">Remove</button>' : '<span class="muted">No file attached yet.</span>'}
+      <label class="btn small ghost" style="cursor:pointer">${b.loi_path ? 'Replace file' : 'Attach PDF or photo'}<input id="loifile" type="file" accept="application/pdf,image/jpeg,image/png" class="sr"></label></div>
+    <p class="muted" style="margin:4px 0 0">Stored privately. Only platform admins can open it. Up to 10 MB.</p>
+
+    <h4 style="margin:16px 0 6px">Letters and agreements</h4>
+    <div class="row"><select id="lt" style="width:auto" aria-label="Which document"><option value="req">Message asking for a letter</option><option value="loi">Letter of support (they sign it)</option><option value="mou">Pilot agreement (draft)</option></select>
+      <button class="btn small" id="lcopy">Copy</button><button class="btn small" id="ldl">Download .txt</button>
+      <a class="btn small" id="lwa" target="_blank" rel="noopener">WhatsApp</a><a class="btn small" id="lmail">Email</a></div>
+    <div class="codebox" id="lp" style="white-space:pre-wrap;max-height:300px;overflow:auto;margin-top:8px"></div>
+    <p class="muted" style="margin:4px 0 0">Filled in from the details above, including any you have not saved yet. Fill in anything in [square brackets]. Have a lawyer check the agreement before you use it.</p>
+
+    <h3 style="margin-top:22px">Team and roles</h3>
     <div class="list">${d.members.map((m) => `<div class="item"><span><b>${esc(m.name)}</b> · ${esc(m.email)}${m.banned ? ' <span class="pill stop">blocked</span>' : ''}<br><small class="muted">Last sign-in ${m.last_sign_in_at ? esc(fmtTime(m.last_sign_in_at)) : 'never'}</small></span>
       <span class="row"><select data-role="${esc(m.user_id)}" data-was="${esc(m.role)}" data-email="${esc(m.email)}" aria-label="Role for ${esc(m.email)}" style="width:auto">${roleOpts(m.role)}</select>${m.role !== 'owner' ? `<button class="btn small ghost" data-rm="${esc(m.user_id)}">Remove</button>` : ''}</span></div>`).join('') || '<div class="item muted">Nobody is in this business yet. Add someone below or create an invite code.</div>'}</div>
 
@@ -250,6 +319,30 @@ async function bizDetail(id, scroll = true) {
   fillFreeUsers('apfree');
   const again = () => bizDetail(id, false);
   $('#close').onclick = () => { $('#detail').innerHTML = ''; };
+  const pf = () => ({ org_type: $('#pt').value, stage: $('#ps').value, sector: $('#psec').value, state: $('#pst').value, lga: $('#plg').value,
+    signatory_name: $('#psn').value, signatory_title: $('#pstt').value, contact_email: $('#pce').value, contact_phone: $('#pcp').value,
+    pilot_started_on: $('#pd1').value, loi_requested_on: $('#pd2').value, loi_received_on: $('#pd3').value, mou_signed_on: $('#pd4').value, terms_accepted_on: $('#pd5').value, next_follow_up: $('#pd6').value,
+    exclude_from_metrics: $('#pex').checked });
+  $('#psave').onclick = async () => { await api('admin_set_partnership', { p_id: id, p_data: pf() }); toast('Partnership details saved'); loadBiz(true); again(); };
+  const doc = () => { const m = { ...b, ...pf() }, k = $('#lt').value; return { k, m, text: k === 'req' ? requestMsg(m, location.origin) : k === 'loi' ? loiLetter(m, { calls: d.calls_total }) : mou(m) }; };
+  const showDoc = () => { const x = doc(); $('#lp').textContent = x.text; $('#lwa').classList.toggle('hidden', x.k !== 'req'); $('#lmail').classList.toggle('hidden', x.k !== 'req');
+    const w = waLink(x.m.contact_phone || ''); $('#lwa').href = w ? w + '?text=' + encodeURIComponent(x.text) : waShare(x.text);
+    $('#lmail').href = 'mailto:' + encodeURIComponent(x.m.contact_email || '') + '?subject=' + encodeURIComponent('Letter of support for freecall.ng') + '&body=' + encodeURIComponent(x.text); };
+  $('#lt').onchange = showDoc; $$('#pt,#ps,#pst,#plg,#psn,#pstt,#pce,#pcp,#pd1,#psec').forEach((x) => x.addEventListener('input', showDoc)); showDoc();
+  $('#lcopy').onclick = () => copy(doc().text);
+  $('#ldl').onclick = () => { const x = doc(), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([x.text], { type: 'text/plain' })); a.download = b.slug + '-' + x.k + '.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+  if ($('#loiview')) { $('#loiview').onclick = async () => { const { data: u, error } = await sb.storage.from('loi-docs').createSignedUrl(b.loi_path, 300); if (error) return toast(error.message, 5000); window.open(u.signedUrl, '_blank', 'noopener'); };
+    $('#loidel').onclick = async () => { if (!confirm('Remove the attached letter?')) return; await sb.storage.from('loi-docs').remove([b.loi_path]); await api('admin_set_partnership', { p_id: id, p_data: { loi_path: '' } }); again(); }; }
+  $('#loifile').onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    if (f.size > 10 * 1024 * 1024) return toast('That file is over 10 MB.', 5000);
+    const path = id + '/' + Date.now() + '-' + f.name.replace(/[^a-z0-9._-]/gi, '_').slice(0, 60);
+    const up = await sb.storage.from('loi-docs').upload(path, f, { contentType: f.type });
+    if (up.error) return toast(up.error.message, 6000);
+    if (b.loi_path) await sb.storage.from('loi-docs').remove([b.loi_path]);
+    await api('admin_set_partnership', { p_id: id, p_data: { loi_path: path, stage: b.stage === 'loi_received' ? b.stage : 'loi_received' } });
+    toast('Letter attached'); loadBiz(true); again();
+  };
   $('#dsave').onclick = async () => {
     if ($('#dnm').value.trim() !== b.name) await api('admin_rename_business', { p_id: id, p_name: $('#dnm').value });
     await api('admin_set_business', { p_id: id, p_plan: $('#dp').value, p_suspended: $('#ds').checked, p_note: $('#dn').value });
@@ -272,6 +365,40 @@ async function bizDetail(id, scroll = true) {
   $$('[data-cc]').forEach((x) => (x.onclick = () => copy(inviteMsg(b.name, x.dataset.cc, x.dataset.cr))));
   $$('[data-rv]').forEach((x) => (x.onclick = async () => { await api('admin_revoke_invite', { p_code: x.dataset.rv }); again(); }));
   $('#ddel').onclick = async () => { await api('admin_delete_business', { p_id: id, p_confirm_slug: $('#dc').value }); toast('Business deleted'); $('#detail').innerHTML = ''; loadBiz(true); };
+}
+
+// ---------------- Traction report (for funders) ----------------
+let trPeriod = '90', trType = '', trData = null;
+const periodFrom = (p) => { if (p === 'all') return null; if (p === 'year') return new Date().getFullYear() + '-01-01'; const d = new Date(); d.setDate(d.getDate() - Number(p)); return d.toISOString().slice(0, 10); };
+const periodLabel = { 30: 'Last 30 days', 90: 'Last 90 days', 180: 'Last 6 months', year: 'This year', all: 'All time' };
+const weeksSince = (d) => (d ? Math.max(0, Math.floor((Date.now() - new Date(d + 'T12:00:00')) / 604800000)) : '');
+async function traction() {
+  $('#panel').innerHTML = `<div class="noprint"><h2>Traction report</h2><p class="muted">Real numbers for funders and partners. Test and internal accounts (flagged "Do not count") and declined organisations are left out.</p>
+    <div class="row"><select id="trp" aria-label="Period" style="width:auto">${Object.entries(periodLabel).map(([k, l]) => `<option value="${k}" ${k === trPeriod ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <select id="trt" aria-label="Type" style="width:auto">${typeOpts(trType, 'All types')}</select>
+      <button class="btn small" id="trcsv">Export CSV</button><button class="btn dark small" id="trpdf">Print or save as PDF</button></div></div><div id="trbody" style="margin-top:14px"><p class="muted">Loading…</p></div>`;
+  $('#trp').onchange = () => { trPeriod = $('#trp').value; loadTraction(); };
+  $('#trt').onchange = () => { trType = $('#trt').value; loadTraction(); };
+  $('#trcsv').onclick = () => trData && csv('traction-' + todayISO() + '.csv', trData.rows.map((r) => ({ organisation: r.name, type: typeName(r.org_type), sector: r.sector || '', state: r.state || '', lga: r.lga || '', stage: stageName(r.stage), joined: String(r.created_at).slice(0, 10), pilot_started: r.pilot_started_on || '', weeks_in_pilot: weeksSince(r.pilot_started_on), calls: r.calls, answered: r.answered, minutes: r.minutes, voicemails: r.voicemails, callback_requests: r.callbacks, average_rating: r.avg_rating ?? '', last_call: r.last_call ? String(r.last_call).slice(0, 10) : '' })));
+  $('#trpdf').onclick = () => print();
+  loadTraction();
+}
+async function loadTraction() {
+  const t = await api('admin_traction', { p_from: periodFrom(trPeriod), p_to: null, p_org_type: trType });
+  trData = t;
+  const rate = t.calls ? Math.round((t.answered / t.calls) * 100) : 0, mmax = Math.max(1, ...t.monthly.map((m) => m.calls));
+  const cap = (x) => (x ? x[0].toUpperCase() + x.slice(1) : x);
+  $('#trbody').innerHTML = `<div class="report">
+    <div class="rep-head"><h2 style="margin:0">freecall.ng traction report</h2><p class="muted" style="margin:.2em 0 0">${esc(periodLabel[trPeriod])}${trType ? ' · ' + esc(typeName(trType)) + ' only' : ''} · generated ${esc(new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }))} · Fecund Integrated Technology Limited</p></div>
+    <div class="kpis" style="margin-top:14px">${kpi(t.orgs, 'organisations on the platform')}${kpi(t.orgs_active, 'using it in this period')}${kpi(t.ngos, 'NGOs')}${kpi(t.loi_received, 'letters of intent received')}
+      ${kpi(t.calls, 'calls made')}${kpi(t.answered, 'calls answered')}${kpi(rate, 'answer rate', '%')}${kpi(t.minutes, 'minutes of conversation')}
+      ${kpi(Number(t.voicemails) + Number(t.callbacks), 'voicemails and callback requests')}<div class="kpi"><b>${t.avg_rating ?? '–'}</b>average rating${t.ratings ? ' (' + t.ratings + ' ratings)' : ''}</div></div>
+    ${t.monthly.length ? `<h3>Calls per month</h3><div class="chart" role="img" aria-label="Calls per month">${t.monthly.map((m) => `<div class="col" title="${esc(m.m)}: ${m.calls}"><i style="height:${(m.calls / mmax) * 100}%"></i><span>${esc(m.m.slice(0, 3))}</span></div>`).join('')}</div>` : ''}
+    <div class="grid2" style="margin-top:16px"><div class="glass"><h3>By type of organisation</h3><div class="lb">${t.by_type.map((x) => `<div><span><b>${esc(typeName(x.type === 'unset' ? '' : x.type))}</b></span><em>${x.orgs} organisations · ${x.calls || 0} calls</em></div>`).join('') || '<span class="muted">None.</span>'}</div></div>
+      <div class="glass"><h3>By state</h3><div class="lb">${t.by_state.map((x) => `<div><span><b>${esc(x.state === 'unset' ? 'State not set' : x.state)}</b></span><em>${x.orgs} organisations · ${x.calls || 0} calls</em></div>`).join('') || '<span class="muted">None.</span>'}</div></div></div>
+    <h3>Organisations</h3><div class="scroll"><table class="tbl"><thead><tr><th>Organisation</th><th>Type</th><th>State</th><th>Stage</th><th>Weeks in pilot</th><th>Calls</th><th>Answered</th><th>Minutes</th><th>Messages</th><th>Rating</th></tr></thead><tbody>${t.rows.map((r) => `<tr><td><b>${esc(r.name)}</b></td><td>${esc(typeName(r.org_type))}</td><td>${esc(r.state || '')}</td><td>${esc(stageName(r.stage))}</td><td>${weeksSince(r.pilot_started_on)}</td><td>${r.calls}</td><td>${r.answered}</td><td>${r.minutes}</td><td>${Number(r.voicemails) + Number(r.callbacks)}</td><td>${r.avg_rating ?? ''}</td></tr>`).join('') || '<tr><td colspan="10">No organisations match.</td></tr>'}</tbody></table></div>
+    <p class="muted" style="margin-top:12px;font-size:.85rem">Method: figures come straight from the freecall.ng database. ${t.excluded} test or internal account${t.excluded === 1 ? ' is' : 's are'} not counted. "Using it" means at least one call in the period. Messages are voicemails plus callback requests left by callers.</p></div>`;
+  $$('#trbody .kpi [data-n]').forEach(countUp);
 }
 
 // ---------------- Users ----------------
@@ -369,7 +496,8 @@ async function loadWl() {
 function drawWl() {
   $('#wlh').textContent = 'Waitlist (' + wlTotal + ')';
   const rows = wlRows.filter((r) => !wlFilter || JSON.stringify(r).toLowerCase().includes(wlFilter));
-  $('#rows').innerHTML = rows.map((r) => `<tr><td>${esc(fmtTime(r.created_at))}</td><td><b>${esc(r.business)}</b></td><td>${contactLinks(r.contact)}</td><td>${esc(r.business_type || '')}</td><td>${esc(r.team_size || '')}</td><td>${esc(r.calls_per_week || '')}</td><td>${esc(r.budget || '')}</td><td>${esc(r.src || '')}</td><td><button class="btn small ghost" data-del="${esc(r.id)}">Delete</button></td></tr>`).join('') || '<tr><td colspan="9">No entries yet.</td></tr>';
+  $('#rows').innerHTML = rows.map((r) => `<tr><td>${esc(fmtTime(r.created_at))}</td><td><b>${esc(r.business)}</b></td><td>${contactLinks(r.contact)}</td><td>${esc(r.business_type || '')}</td><td>${esc(r.team_size || '')}</td><td>${esc(r.calls_per_week || '')}</td><td>${esc(r.budget || '')}</td><td>${esc(r.src || '')}</td><td>${r.converted_to ? '<span class="pill go">Onboarded</span>' : `<button class="btn small dark" data-onb="${esc(r.id)}">Onboard</button>`} <button class="btn small ghost" data-del="${esc(r.id)}">Delete</button></td></tr>`).join('') || '<tr><td colspan="9">No entries yet.</td></tr>';
+  $$('[data-onb]').forEach((b) => (b.onclick = () => { const wl = wlRows.find((r) => r.id === b.dataset.onb); openAfter = () => onboard({ wl }); open('businesses'); }));
   $$('[data-del]').forEach((b) => (b.onclick = async () => { if (!confirm('Delete this entry?')) return; await api('admin_delete_waitlist', { p_id: b.dataset.del }); wlRows = wlRows.filter((r) => r.id !== b.dataset.del); wlTotal--; drawWl(); }));
   $('#more').classList.toggle('hidden', wlRows.length >= wlTotal);
 }
