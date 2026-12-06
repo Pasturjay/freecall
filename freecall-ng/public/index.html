@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>freecall.ng: let customers call your business free</title>
+<meta name="description" content="Give customers a link or QR code to call your business free over the internet. Queue, team pick-up, recordings and reports included.">
+<meta name="theme-color" content="#F5B800">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/favicon.png">
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="logo" href="/">freecall.ng</a><a class="btn small" href="/app">Sign in</a></div></header>
+<section class="hero"><div class="wrap">
+  <h1>Customers call you free.<br>You never miss a call.</h1>
+  <p>Get a link and a QR code. Customers tap it and talk to your business over the internet, with no app and no airtime. Your whole team picks up from their phones.</p>
+  <p class="row"><a class="btn dark" href="/app">Create your call line</a><a id="demo" class="btn hidden" href="#">Try a demo call</a></p>
+</div></section>
+<main class="wrap">
+  <h2 style="margin-top:34px">How it works</h2>
+  <div class="steps">
+    <div class="step"><b>Pick your link</b>Choose a name like freecall.ng/mama-put and print the QR code for your door, flyers and delivery bags.</div>
+    <div class="step"><b>Your team answers</b>Agents sign in on their phones. When a call comes, available agents ring and the first to tap Answer takes it.</div>
+    <div class="step"><b>Nobody is left hanging</b>Callers wait in line and see their place. After hours they leave a voice note or a callback request.</div>
+  </div>
+  <h2>Built for how businesses really work</h2>
+  <div class="steps">
+    <div class="step"><b>Queue and team pick-up</b>Several agents, one link. Calls go to whoever is free.</div>
+    <div class="step"><b>Recording with consent</b>Callers are asked first. Review calls and add notes to improve service.</div>
+    <div class="step"><b>Reports</b>See answer rate, waiting time, busy hours and which channel brings calls.</div>
+    <div class="step"><b>Add it anywhere</b>Instagram bio, WhatsApp, Google listing, or one line of code for your website.</div>
+  </div>
+  <p><b>Free while we launch.</b> Every feature is free for early businesses.</p>
+  <div class="foot">freecall.ng is not for emergency services. <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></div>
+</main>
+<script src="/config.js"></script>
+<script>
+  var d = (window.FREECALL_CONFIG || {}).DEMO_SLUG;
+  if (d) { var a = document.getElementById('demo'); a.href = '/' + d + '?src=home'; a.classList.remove('hidden'); }
+</script>
+</body>
+</html>

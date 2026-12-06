@@ -1,0 +1,13 @@
+{
+  "name": "freecall.ng",
+  "short_name": "freecall",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#17140F",
+  "theme_color": "#F5B800",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
