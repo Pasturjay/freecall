@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f7f4">
+    <meta name="description" content="Freecall gives your customers a simple way to call your business over the internet.">
+    <title>Freecall — calls made easy</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Business workspace">
+        <a class="brand" href="#" aria-label="Freecall home">
+          <span class="brand-mark" aria-hidden="true">f</span>
+          <span>freecall<span class="brand-period">.</span></span>
+        </a>
+        <div class="workspace-label">WORKSPACE</div>
+        <button class="business-switcher" type="button">
+          <span class="business-avatar">N</span>
+          <span class="business-name">Northstar Dental<small>Business account</small></span>
+          <span class="chevron" aria-hidden="true">⌄</span>
+        </button>
+        <nav class="navigation" aria-label="Main navigation">
+          <button class="nav-link active" type="button" data-view="overview"><span class="nav-icon">◫</span>Overview</button>
+          <button class="nav-link" type="button" data-view="queue"><span class="nav-icon">◉</span>Live queue<span class="nav-count">2</span></button>
+          <button class="nav-link" type="button" data-view="team"><span class="nav-icon">♧</span>Team</button>
+          <button class="nav-link" type="button" data-view="voicemail"><span class="nav-icon">▱</span>Voicemail<span class="nav-count muted-count">3</span></button>
+          <button class="nav-link" type="button" data-view="callbacks"><span class="nav-icon">↗</span>Callbacks</button>
+          <button class="nav-link" type="button" data-view="reports"><span class="nav-icon">▥</span>Reports</button>
+          <div class="nav-divider"></div>
+          <button class="nav-link" type="button" data-view="widget"><span class="nav-icon">⌘</span>Website button</button>
+        </nav>
+        <div class="sidebar-bottom">
+          <div class="help-card"><span class="help-spark">✳</span><strong>Need a hand?</strong><p>We’re here to help you get set up.</p><button type="button" class="text-button" data-action="help">Visit help center <span>↗</span></button></div>
+          <button class="profile-button" type="button"><span class="profile-avatar">JM</span><span>Jamie Morgan<small>Administrator</small></span><span class="chevron">···</span></button>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <header class="topbar">
+          <div class="breadcrumbs">Northstar Dental <span>/</span> <strong id="breadcrumb-current">Overview</strong></div>
+          <div class="top-actions">
+            <span class="status-pill"><span class="status-dot"></span>Business is open</span>
+            <button type="button" class="icon-button notification-button" aria-label="Notifications">♧<i></i></button>
+            <button class="button button-dark top-preview" type="button" data-action="preview"><span>↗</span> Preview caller page</button>
+          </div>
+        </header>
+
+        <div class="content-wrap">
+          <div class="page-heading">
+            <div><p class="eyebrow" id="heading-eyebrow">TODAY · SAMPLE DATA</p><h1 id="page-title">Good morning, Jamie <span class="wave">✳</span></h1><p class="heading-copy" id="page-subtitle">Here’s what’s happening with your calls today.</p></div>
+            <button class="button button-outline date-button" type="button">▦ <span>Last 7 days</span><span class="chevron">⌄</span></button>
+          </div>
+
+          <section class="view-panel" id="overview-view" aria-label="Overview">
+            <div class="stat-grid">
+              <article class="stat-card"><div class="stat-top"><span>Total calls</span><span class="stat-icon mint-icon">↗</span></div><strong class="stat-value">128</strong><div class="stat-foot"><span class="positive">↗ 12.8%</span> vs last week</div><div class="sparkline spark-green"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></article>
+              <article class="stat-card"><div class="stat-top"><span>Avg. wait time</span><span class="stat-icon lavender-icon">◷</span></div><strong class="stat-value">00:42</strong><div class="stat-foot"><span class="positive">↓ 8.3%</span> vs last week</div><div class="sparkline spark-purple"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></article>
+              <article class="stat-card"><div class="stat-top"><span>Missed calls</span><span class="stat-icon peach-icon">↙</span></div><strong class="stat-value" id="missed-total">3</strong><div class="stat-foot"><span class="positive">↓ 2 calls</span> vs last week</div><div class="sparkline spark-orange"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></article>
+              <article class="stat-card"><div class="stat-top"><span>Free calls</span><span class="stat-icon blue-icon">⌁</span></div><strong class="stat-value">93<span class="stat-percent">%</span></strong><div class="stat-foot"><span class="neutral">of all customer calls</span></div><div class="progress-track"><span></span></div></article>
+            </div>
+
+            <div class="overview-grid">
+              <section class="panel queue-panel">
+                <div class="panel-heading"><div><div class="title-with-dot"><span class="pulse-dot"></span><h2>Live queue</h2></div><p>Customers waiting to speak with your team</p></div><button class="link-button" type="button" data-view="queue">View queue <span>→</span></button></div>
+                <div class="queue-list" id="overview-queue">
+                  <article class="call-row" data-call="maya"><div class="caller-avatar avatar-violet">MP</div><div class="caller-info"><strong>Maya Patel <span class="tag tag-new">NEW</span></strong><span>Calling about an appointment</span></div><div class="wait-info"><span>WAITING</span><strong>00:32</strong></div><div class="ringing-info"><span class="mini-avatars"><i>JM</i><i>AL</i><i>+</i></span><small>Ringing 2 teammates</small></div><button class="button button-small button-green" data-action="pickup" data-caller="Maya Patel">Pick up <span>↗</span></button></article>
+                  <article class="call-row" data-call="robert"><div class="caller-avatar avatar-peach">RW</div><div class="caller-info"><strong>Robert Wilson</strong><span>Has a question about a bill</span></div><div class="wait-info"><span>WAITING</span><strong>01:08</strong></div><div class="ringing-info"><span class="mini-avatars"><i>JM</i><i>AL</i><i>+</i></span><small>Ringing 2 teammates</small></div><button class="button button-small button-green" data-action="pickup" data-caller="Robert Wilson">Pick up <span>↗</span></button></article>
+                </div>
+                <div class="queue-footer"><span><span class="tiny-live"></span>Queue is open</span><span>Average wait <strong>00:42</strong></span></div>
+              </section>
+
+              <section class="panel link-panel">
+                <div class="panel-heading"><div><h2>Your free call link</h2><p>One tap is all it takes to reach you.</p></div><span class="link-card-icon">⌁</span></div>
+                <div class="share-link"><span data-share-link>freecall.app/northstar</span><button type="button" class="copy-button" data-action="copy-link" aria-label="Copy call link">▢</button></div>
+                <div class="link-bottom"><div class="qr-preview" aria-label="Illustrative QR preview, not scannable"><span class="qr-eye eye-one"></span><span class="qr-eye eye-two"></span><span class="qr-eye eye-three"></span><span class="qr-center"></span><span class="qr-caption">QR illustration</span></div><div><strong>Share it anywhere</strong><p>Put your link on your website, social profiles, or share it directly.</p><button class="text-button" type="button" data-view="widget">Get website button <span>→</span></button></div></div>
+              </section>
+            </div>
+
+            <div class="lower-grid">
+              <section class="panel activity-panel">
+                <div class="panel-heading"><div><h2>Recent calls</h2><p>Your team’s latest conversations</p></div><button class="link-button" type="button" data-view="reports">See all calls <span>→</span></button></div>
+                <div class="table-wrap"><table><thead><tr><th>CALLER</th><th>TEAM MEMBER</th><th>DURATION</th><th>STATUS</th><th></th></tr></thead><tbody>
+                  <tr><td><span class="table-person"><i class="table-avatar mint-avatar">EC</i><span><strong>Emily Chen</strong><small>Today, 10:42 AM</small></span></span></td><td>Jamie Morgan</td><td>04:32</td><td><span class="call-status status-complete">Completed</span></td><td>···</td></tr>
+                  <tr><td><span class="table-person"><i class="table-avatar yellow-avatar">DT</i><span><strong>David Thompson</strong><small>Today, 10:18 AM</small></span></span></td><td>Alex Lee</td><td>02:16</td><td><span class="call-status status-complete">Completed</span></td><td>···</td></tr>
+                  <tr><td><span class="table-person"><i class="table-avatar pink-avatar">SB</i><span><strong>Sarah Brown</strong><small>Today, 9:56 AM</small></span></span></td><td>—</td><td>—</td><td><span class="call-status status-missed">Missed</span></td><td>···</td></tr>
+                </tbody></table></div>
+              </section>
+              <section class="panel team-panel">
+                <div class="panel-heading"><div><h2>Your team</h2><p>Who’s here to answer calls</p></div><button class="link-button" type="button" data-view="team">Manage <span>→</span></button></div>
+                <div class="team-member"><span class="member-avatar member-jamie">JM<span class="online-indicator"></span></span><span class="member-details"><strong>Jamie Morgan</strong><small>Admin · Available</small></span><span class="member-status">Online</span></div>
+                <div class="team-member"><span class="member-avatar member-alex">AL<span class="online-indicator"></span></span><span class="member-details"><strong>Alex Lee</strong><small>Team member · Available</small></span><span class="member-status">Online</span></div>
+                <div class="team-member"><span class="member-avatar member-taylor">TK<span class="offline-indicator"></span></span><span class="member-details"><strong>Taylor Kim</strong><small>Team member · Away</small></span><span class="member-status away-status">Away</span></div>
+                <button class="invite-button" type="button" data-action="invite"><span>＋</span> Invite a teammate</button>
+              </section>
+            </div>
+            <p class="demo-note">Preview workspace · Calls and activity shown here are sample data.</p>
+          </section>
+          <section class="view-panel alternate-view" id="detail-view" hidden></section>
+        </div>
+      </main>
+    </div>
+
+    <dialog class="preview-dialog" id="caller-dialog" aria-labelledby="caller-title">
+      <button class="dialog-close" type="button" data-action="close-dialog" aria-label="Close">×</button>
+      <div class="caller-brand"><span class="brand-mark">f</span> freecall</div>
+      <p class="caller-demo-note">Interactive preview · No live call is placed</p>
+      <div class="business-logo">N</div>
+      <span class="open-label"><i></i> OPEN NOW</span>
+      <h2 id="caller-title">Northstar Dental</h2>
+      <p class="caller-description">Friendly dental care, made simple.<br>We’re happy to help.</p>
+      <button class="call-cta" type="button" data-action="start-call"><span class="phone-symbol">⌕</span><span id="call-cta-label">Call Northstar Dental</span></button>
+      <p class="free-call-caption"><span>⌁</span> Free internet call · No app needed</p>
+      <div class="caller-divider"><span>OR</span></div>
+      <button class="callback-cta" type="button" data-action="show-callback">Request a callback <span>→</span></button>
+      <form class="callback-form" id="callback-form" hidden>
+        <label for="callback-name">Your name</label><input id="callback-name" name="name" autocomplete="name" required placeholder="e.g. Sam Taylor">
+        <label for="callback-phone">Phone number</label><input id="callback-phone" name="phone" type="tel" autocomplete="tel" required placeholder="+1 (555) 000-0000">
+        <button class="button button-dark callback-submit" type="submit">Request callback</button>
+      </form>
+      <p class="caller-privacy">By calling, you agree to Northstar Dental’s privacy policy.</p>
+    </dialog>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="app.js"></script>
+  </body>
+</html>
