@@ -2,42 +2,569 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>freecall.ng: let customers call your business free</title>
 <meta name="description" content="Give customers a link or QR code to call your business free over the internet. Queue, team pick-up, recordings and reports included.">
-<meta name="theme-color" content="#F5B800">
+<meta name="theme-color" content="#0A0D1A">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/favicon.png">
-<link rel="stylesheet" href="/css/styles.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap">
+<style>
+:root{--bg:#0A0D1A;--ink:#EDEFF7;--mute:#8E96B0;--line:rgba(255,255,255,.1);--glass:rgba(255,255,255,.05);--y:#F5B800;--g:#35E39A;
+--f:"Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 1.0625rem/1.55 var(--f);overflow-x:hidden}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--y);outline-offset:3px}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+.hidden{display:none!important}
+.bg{position:fixed;inset:0;z-index:-1;background:radial-gradient(55% 45% at var(--mx,72%) var(--my,8%),rgba(245,184,0,.17),transparent 70%),radial-gradient(45% 40% at 8% 92%,rgba(53,227,154,.09),transparent 70%)}
+.bg::after{content:"";position:absolute;inset:0;opacity:.45;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:56px 56px;-webkit-mask-image:radial-gradient(70% 55% at 60% 18%,#000,transparent);mask-image:radial-gradient(70% 55% at 60% 18%,#000,transparent)}
+
+header{position:sticky;top:0;z-index:5;background:rgba(10,13,26,.62);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+header .wrap{display:flex;justify-content:space-between;align-items:center;height:64px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:1.2rem;letter-spacing:-.03em;text-decoration:none}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--g);animation:ping 2s infinite}
+@keyframes ping{0%{box-shadow:0 0 0 0 rgba(53,227,154,.6)}70%,100%{box-shadow:0 0 0 12px rgba(53,227,154,0)}}
+.btn{display:inline-flex;align-items:center;justify-content:center;padding:.8em 1.4em;border-radius:999px;font-weight:700;text-decoration:none;border:1px solid var(--line);background:var(--glass);transition:transform .2s,background .2s}
+.btn:hover{background:rgba(255,255,255,.1);transform:translateY(-2px)}
+.btn.main{background:var(--y);color:#17140F;border-color:var(--y)}
+.btn.main:hover{background:#ffc82a}
+.btn.sm{padding:.5em 1.1em;font-size:.95rem}
+.row{display:flex;gap:12px;flex-wrap:wrap}
+
+.hero{min-height:calc(100vh - 64px);min-height:calc(100svh - 64px);display:flex;align-items:center;padding:clamp(14px,3.5vh,48px) 0}
+.hero>.wrap{width:100%}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:center}
+h1{font-size:clamp(2rem,min(4.6vw,7.4vh),4.6rem);line-height:1;letter-spacing:-.035em;font-weight:800;font-variation-settings:"opsz" 40;margin:0 0 .4em}
+h1 span{display:block;color:var(--mute)}
+.lead{color:#B9BFD3;max-width:46ch;margin:0 0 clamp(14px,3vh,28px);font-size:clamp(.95rem,2.5vh,1.15rem)}
+.note{margin:clamp(10px,2vh,22px) 0 0;color:var(--mute);font-size:.95rem}
+
+.demo{min-width:0}
+.devices{display:flex;align-items:center;justify-content:center;position:relative}
+.phone{position:relative;z-index:1;flex:0 0 auto;width:min(100%,290px);padding:11px;border-radius:40px;border:1px solid rgba(255,255,255,.15);background:linear-gradient(160deg,rgba(255,255,255,.11),rgba(255,255,255,.02));box-shadow:0 40px 120px -30px rgba(245,184,0,.3)}
+.screen{border-radius:30px;background:#0B0F20;border:1px solid var(--line);padding:14px 14px 16px;display:flex;flex-direction:column;gap:12px}
+.top{display:flex;justify-content:space-between;align-items:center;font-size:.8rem;font-weight:600;color:#B9BFD3}
+.lk{display:flex;align-items:center;gap:6px}
+.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
+.lk .ic{width:13px;height:13px;color:var(--g)}
+.sig{display:flex;align-items:flex-end;gap:2px;height:12px}.sig i{width:3px;border-radius:1px;background:var(--g)}
+.views{position:relative;height:262px}
+.v{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:4px;opacity:0;visibility:hidden;transform:scale(.97);transition:opacity .4s,transform .4s,visibility .4s}
+[data-s=queue] .v-queue,[data-s=ring] .v-ring,[data-s=talk] .v-talk,[data-s=end] .v-end{opacity:1;visibility:visible;transform:none}
+.v b{font-size:1.15rem;letter-spacing:-.02em}
+.v small{color:var(--mute);font-size:.88rem}
+.ringbox{position:relative;width:128px;height:128px;margin:8px 0 4px}
+.ringbox svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.rt{fill:none;stroke:rgba(255,255,255,.08);stroke-width:6}
+.rp{fill:none;stroke:var(--y);stroke-width:6;stroke-linecap:round;stroke-dasharray:326.7;stroke-dashoffset:326.7;transition:stroke-dashoffset .9s cubic-bezier(.2,.8,.2,1);filter:drop-shadow(0 0 6px rgba(245,184,0,.6))}
+.ringbox b{position:absolute;inset:0;display:grid;place-items:center;font-size:3.3rem;font-weight:800;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.chip{font-style:normal;font-size:.78rem;padding:.35em .9em;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:#B9BFD3;display:inline-flex;align-items:center;gap:7px;margin-top:6px}
+.chip.rec i{width:7px;height:7px;border-radius:50%;background:#FF5B5B;animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.25}}
+.av{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font:800 1.5rem var(--f);background:#151A30;border:1px solid var(--line);margin-bottom:4px}
+.v-ring .av{animation:ping 1.4s infinite;border-color:var(--y);color:var(--y)}
+.v-talk .av{border-color:var(--g);box-shadow:0 0 28px rgba(53,227,154,.35)}
+.v-end .av{color:var(--g)}
+.tmr{font-size:1.5rem;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin-top:2px}
+.wave{display:flex;align-items:center;gap:3px;height:30px}
+.wave i{width:3px;height:6px;border-radius:2px;background:var(--g)}
+[data-s=talk] .wave i{animation:wv .9s ease-in-out infinite alternate;animation-delay:calc(var(--i)*-.13s)}
+[data-s=talk].muted .wave i{animation:none}
+@keyframes wv{to{height:28px}}
+.again{margin-top:14px;padding:.55em 1.2em;border-radius:999px;border:1px solid var(--line);background:var(--glass);color:var(--ink);font:600 .9rem var(--f);cursor:pointer}
+.c3{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.c3 span{display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 4px;font-size:.7rem;color:#B9BFD3;border-left:1px solid var(--line)}
+.c3 span:first-child{border-left:0}
+.c3 em{font-style:normal;white-space:nowrap}
+.muted #cm{color:#FF7B7B}
+.sl{opacity:0}.muted .sl{opacity:1}
+.ctl{display:flex;justify-content:center;gap:14px}
+.ctl button{width:56px;height:56px;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.07);color:var(--ink);display:grid;place-items:center;cursor:pointer;transition:transform .15s,background .2s}
+.ctl button:hover{background:rgba(255,255,255,.13)}
+.ctl button:active{transform:scale(.9)}
+.ctl .ic{width:22px;height:22px}
+#bm{background:#0F6B4A;border-color:#12865D}
+.muted #bm{background:#4A1D27;border-color:#7A2A3A}
+.ctl .end{background:#D1342B;border-color:#D1342B}
+.ctl .end .ic{transform:rotate(135deg)}
+.agent{position:relative;z-index:2;flex:0 1 224px;min-width:190px;margin-left:-36px;margin-bottom:96px;align-self:flex-end;padding:14px;border-radius:20px;border:1px solid var(--line);background:rgba(18,23,44,.85);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 24px 60px -20px rgba(0,0,0,.65);transition:border-color .3s,box-shadow .3s}
+[data-s=ring] .agent{border-color:var(--y);box-shadow:0 0 0 4px rgba(245,184,0,.12),0 24px 60px -20px rgba(0,0,0,.65)}
+.ah{display:flex;align-items:center;justify-content:space-between;font-size:.8rem;color:var(--mute);font-weight:600}
+.live{display:flex;align-items:center;gap:6px;color:var(--g)}
+.live::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--g)}
+.ab{position:relative;height:86px;margin-top:10px}
+.a{position:absolute;inset:0;display:flex;flex-direction:column;gap:2px;opacity:0;visibility:hidden;transition:opacity .35s,visibility .35s}
+[data-s=queue] .a-queue,[data-s=ring] .a-ring,[data-s=talk] .a-talk,[data-s=end] .a-end{opacity:1;visibility:visible}
+.a strong{font-size:1rem;letter-spacing:-.01em}
+.a small{color:var(--mute);font-size:.82rem}
+.ans{align-self:flex-start;margin-top:8px;padding:.5em 1.2em;border:0;border-radius:999px;background:var(--g);color:#06210F;font:700 .92rem var(--f);cursor:pointer;transition:transform .2s,box-shadow .2s}
+.ans.tap{transform:scale(.92);box-shadow:0 0 0 8px rgba(53,227,154,.25)}
+.cap{text-align:center;color:var(--mute);font-size:.88rem;margin:16px 0 0}
+.sr{position:absolute;left:-9999px}
+
+
+section.s{padding:clamp(56px,8vw,104px) 0 0}
+h2{font-size:clamp(1.8rem,4vw,3rem);letter-spacing:-.04em;line-height:1.05;margin:0 0 1.1em;font-weight:800;max-width:18ch}
+.steps{--p:0;list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:28px;position:relative}
+.steps::before,.steps::after{content:"";position:absolute;left:0;top:23px;height:2px;border-radius:2px}
+.steps::before{right:0;background:var(--line)}
+.steps::after{width:calc(var(--p)*100%);background:var(--y);transition:width .8s cubic-bezier(.2,.8,.2,1)}
+.n{position:relative;z-index:1;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:var(--bg);border:1px solid var(--line);transition:.5s}
+.steps li.on .n{background:var(--y);color:#17140F;border-color:var(--y);box-shadow:0 0 30px rgba(245,184,0,.5)}
+.steps h3{font-size:1.3rem;letter-spacing:-.02em;margin:18px 0 6px}
+.steps p{margin:0;color:var(--mute);max-width:34ch}
+
+.bento{display:grid;grid-template-columns:repeat(6,1fr);gap:16px}
+.t{position:relative;grid-column:span 2;overflow:hidden;border:1px solid var(--line);border-radius:24px;padding:26px;background:var(--glass);min-height:260px;display:flex;flex-direction:column}
+.t.big{grid-column:span 4}
+.t::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(320px at var(--x,50%) var(--y2,0%),rgba(255,255,255,.09),transparent 70%)}
+.t h3{font-size:1.3rem;letter-spacing:-.02em;margin:0 0 6px;position:relative}
+.t p{margin:0;color:var(--mute);max-width:40ch;position:relative}
+.vis{margin-top:auto;padding-top:22px;position:relative}
+.qd{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.qd i{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.1);border:1px solid var(--line);transition:.4s}
+.qd i.me{background:var(--y);border-color:var(--y);box-shadow:0 0 24px rgba(245,184,0,.5)}
+.qd i.me.go{background:var(--g);border-color:var(--g);box-shadow:0 0 24px rgba(53,227,154,.5)}
+.pos{font-size:1.6rem;font-weight:800;letter-spacing:-.03em}
+.pos small{display:block;font-size:.85rem;font-weight:500;color:var(--mute);letter-spacing:0}
+.ask{padding:14px 16px;border:1px solid var(--line);border-radius:16px;background:rgba(0,0,0,.28);font-size:.95rem}
+.ask div{display:flex;gap:8px;margin-top:10px}
+.ask span{padding:.4em 1em;border-radius:999px;border:1px solid var(--line);font-weight:600;font-size:.9rem}
+.ask span.ok{background:var(--g);color:#06210F;border-color:var(--g);animation:ping 2.2s infinite}
+.bars{display:flex;align-items:flex-end;gap:8px;height:96px}
+.bars i{flex:1;border-radius:6px 6px 2px 2px;background:linear-gradient(var(--y),rgba(245,184,0,.15));transform-origin:bottom;transform:scaleY(0);transition:transform .9s cubic-bezier(.2,.8,.2,1);transition-delay:var(--d)}
+.t.on .bars i{transform:scaleY(1)}
+.br{border:1px solid var(--line);border-radius:14px;background:rgba(0,0,0,.28);overflow:hidden;position:relative;height:150px}
+.br .tb{display:flex;gap:6px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.br .tb i{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.2)}
+.br u{display:block;height:10px;border-radius:5px;background:rgba(255,255,255,.08);margin:14px 14px 0;width:60%}
+.br u.w{width:82%}
+.fab{position:absolute;right:16px;bottom:16px;width:52px;height:52px;border-radius:50%;background:var(--y);display:grid;place-items:center;animation:ping 2s infinite}
+.fab svg{width:24px;height:24px;stroke:#17140F;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+.cta{position:relative;overflow:hidden;border-radius:32px;padding:1px;margin-top:clamp(56px,8vw,104px)}
+.cta::before{content:"";position:absolute;inset:-60%;background:conic-gradient(from 0deg,transparent 0 68%,var(--y),var(--g),transparent);animation:spin 7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.cta .in{position:relative;border-radius:31px;padding:clamp(36px,7vw,80px) clamp(22px,5vw,64px);background:#0D1124;text-align:center}
+.cta h2{margin:0 auto .3em;max-width:none}
+.cta p{margin:0 auto 1.6em;color:#B9BFD3;max-width:40ch}
+
+.btn{color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
+section[id]{scroll-margin-top:72px}
+html:has(dialog[open]){overflow:hidden}
+header .wrap{gap:16px}
+.nav{position:relative;display:flex;gap:2px;padding:4px;border:1px solid var(--line);border-radius:999px;background:var(--glass)}
+.nav a{position:relative;z-index:1;padding:.4em 1em;border-radius:999px;text-decoration:none;font-size:.92rem;font-weight:600;color:#B9BFD3;transition:color .2s}
+.nav a:hover,.nav a.on{color:#fff}
+.hl{position:absolute;left:0;top:4px;bottom:4px;border-radius:999px;background:rgba(255,255,255,.1);opacity:0;transition:transform .35s cubic-bezier(.2,.8,.2,1),width .35s cubic-bezier(.2,.8,.2,1),opacity .2s}
+.hr{display:flex;align-items:center;gap:8px}
+.si{font-weight:600;font-size:.92rem;color:#B9BFD3;text-decoration:none;padding:.4em .7em}
+.si:hover{color:#fff}
+.mb{display:none;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--glass);color:var(--ink);place-items:center;cursor:pointer;padding:0}
+.mb svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.mb .c,.mb[aria-expanded=true] .o{display:none}.mb[aria-expanded=true] .c{display:block}
+.menu{display:none;position:absolute;left:0;right:0;top:100%;padding:8px 20px 22px;flex-direction:column;background:#0A0D1A;border-bottom:1px solid var(--line);box-shadow:0 30px 60px -20px rgba(0,0,0,.7)}
+.menu.open{display:flex}
+.menu a:not(.btn){padding:.85em .2em;font-size:1.1rem;font-weight:600;text-decoration:none;border-bottom:1px solid var(--line)}
+.menu .btn{margin-top:14px;padding:.95em}
+
+.sub{color:#B9BFD3;max-width:52ch;margin:-.8em 0 2em}
+.ig{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:28px}
+.tabs{display:flex;flex-direction:column;gap:6px}
+.tabs button{position:relative;text-align:left;padding:16px 18px;border-radius:18px;border:1px solid transparent;background:transparent;color:var(--mute);cursor:pointer;font:inherit;overflow:hidden;transition:background .25s}
+.tabs button b{display:block;font-size:1.1rem;color:var(--ink);letter-spacing:-.01em}
+.tabs button span{font-size:.9rem}
+.tabs button:hover{background:var(--glass)}
+.tabs button[aria-selected=true]{background:var(--glass);border-color:var(--line);color:#B9BFD3}
+.tabs i{position:absolute;left:0;bottom:0;height:2px;width:100%;background:var(--y);transform:scaleX(0);transform-origin:left}
+.tabs [aria-selected=true] i{transform:scaleX(1)}
+.tabs.auto [aria-selected=true] i{animation:fill 5.2s linear}
+@keyframes fill{from{transform:scaleX(0)}}
+.pane{border:1px solid var(--line);border-radius:28px;padding:18px;background:linear-gradient(160deg,rgba(255,255,255,.08),rgba(255,255,255,.02));display:flex;flex-direction:column;gap:14px}
+.lnk{display:flex;align-items:center;gap:8px;padding:11px 14px;border:1px solid var(--line);border-radius:14px;background:rgba(0,0,0,.28);font-weight:600;font-size:.95rem;overflow:hidden;white-space:nowrap}
+.lnk .ic{color:var(--g);flex:none}
+.lnk b{color:var(--y)}
+.mocks{position:relative;height:310px}
+.m{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:12px;opacity:0;visibility:hidden;transform:translateY(10px);transition:opacity .45s,transform .45s,visibility .45s}
+.m.on{opacity:1;visibility:visible;transform:none}
+.card{border:1px solid var(--line);border-radius:18px;background:rgba(0,0,0,.28);padding:16px}
+.card small{display:block;color:var(--mute);font-size:.85rem}
+.pr{display:flex;align-items:center;gap:12px}
+.av2{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:#151A30;border:1px solid var(--line);flex:none}
+.bio{margin:12px 0;color:#B9BFD3;font-size:.95rem}
+.hot{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;border:1px solid var(--y);background:rgba(245,184,0,.12);font-weight:600;font-size:.92rem;animation:pulsey 2.4s infinite}
+.hot .ic{width:15px;height:15px;color:var(--y)}
+@keyframes pulsey{0%{box-shadow:0 0 0 0 rgba(245,184,0,.45)}70%,100%{box-shadow:0 0 0 10px rgba(245,184,0,0)}}
+.bt{display:flex;gap:8px;margin-top:12px}
+.bt span,.acts span{flex:1;text-align:center;padding:.5em;border-radius:10px;background:rgba(255,255,255,.08);font-size:.85rem;font-weight:600}
+.acts{display:flex;gap:8px;margin-top:14px}
+.acts .hot2{background:var(--y);color:#17140F;animation:pulsey 2.4s infinite}
+.bub{max-width:82%;padding:10px 14px;border-radius:16px;font-size:.95rem}
+.bub.in{background:rgba(255,255,255,.09);border-top-left-radius:4px}
+.bub.out{align-self:flex-end;background:#0F6B4A;border-top-right-radius:4px}
+.lc{margin-top:8px;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.3);display:flex;flex-direction:column;gap:2px}
+.lc small{color:#B9BFD3;font-size:.8rem}
+.lc span{margin-top:6px;align-self:flex-start;padding:.3em .9em;border-radius:999px;background:var(--y);color:#17140F;font-weight:700;font-size:.85rem}
+.web{position:relative;height:150px;overflow:hidden}
+.web u{display:block;height:9px;border-radius:5px;background:rgba(255,255,255,.09);margin:10px 0 0;width:60%}
+.web u.w{width:85%}
+.web .fab{position:absolute;right:0;bottom:0;width:46px;height:46px;border-radius:50%;background:var(--y);display:grid;place-items:center;animation:ping 2s infinite}
+.web .fab svg{width:22px;height:22px;stroke:#17140F;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.code{padding:12px 14px;border-radius:14px;background:rgba(0,0,0,.4);border:1px solid var(--line);font:500 .8rem/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#B9BFD3;word-break:break-all}
+.qrc{display:flex;align-items:center;gap:18px}
+.qrc svg{border-radius:12px;flex:none;max-width:42%;height:auto}
+.vn{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;background:rgba(255,255,255,.07);margin-top:14px}
+.vn .pl{width:34px;height:34px;border-radius:50%;background:var(--y);flex:none;display:grid;place-items:center}
+.vn .pl::after{content:"";border-left:10px solid #17140F;border-block:6px solid transparent;margin-left:3px}
+.vn .wave{height:26px;flex:1;opacity:1}
+.vn .wave i{background:var(--y);animation:wv .9s ease-in-out infinite alternate;animation-delay:calc(var(--i)*-.13s)}
+
+.qs{max-width:760px}
+.qs details{border-top:1px solid var(--line)}
+.qs details:last-child{border-bottom:1px solid var(--line)}
+.qs summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;gap:16px;padding:20px 0;font-weight:700;font-size:1.1rem;letter-spacing:-.01em}
+.qs summary::-webkit-details-marker{display:none}
+.qs summary::after{content:"+";font-size:1.5rem;line-height:1;color:var(--y);transition:transform .3s}
+.qs details[open] summary::after{transform:rotate(45deg)}
+.qs p{margin:0 0 20px;color:#B9BFD3;max-width:60ch}
+
+footer{margin-top:clamp(56px,8vw,104px);border-top:1px solid var(--line);padding:56px 0 0;color:var(--mute);font-size:.95rem;overflow:hidden}
+.fg{display:grid;grid-template-columns:1.6fr repeat(3,1fr);gap:32px}
+.fg p{margin:14px 0 18px;max-width:30ch}
+.fg h4{margin:0 0 14px;font-size:.9rem;color:var(--ink)}
+.fg nav{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.fg nav a,.fg nav button{color:var(--mute);text-decoration:none;background:none;border:0;padding:0;font:inherit;cursor:pointer;transition:color .2s}
+.fg nav a:hover,.fg nav button:hover{color:var(--ink)}
+.fbar{display:flex;justify-content:space-between;gap:8px 24px;flex-wrap:wrap;margin-top:44px;padding-top:20px;border-top:1px solid var(--line);font-size:.88rem}
+.wm{font-size:clamp(3rem,17vw,13rem);font-weight:800;letter-spacing:-.05em;line-height:.85;text-align:center;margin-top:28px;background:linear-gradient(180deg,rgba(255,255,255,.13),transparent 80%);-webkit-background-clip:text;background-clip:text;color:transparent;user-select:none;padding-bottom:.05em}
+
+dialog{border:1px solid var(--line);border-radius:28px;padding:0;background:#0D1124;color:var(--ink);width:min(480px,calc(100vw - 20px));max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px);overflow:auto;box-shadow:0 40px 120px -20px rgba(0,0,0,.8)}
+dialog::backdrop{background:rgba(5,7,15,.72);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+dialog[open]{animation:pop .3s cubic-bezier(.2,.8,.2,1)}
+@keyframes pop{from{opacity:0;transform:translateY(14px) scale(.98)}}
+.dl{position:relative;padding:28px 24px 24px}
+.dl h2{font-size:1.7rem;margin:0 0 .3em;max-width:none}
+.dl .sub{margin:0 0 .6em;font-size:.98rem}
+.dl label{display:block;font-size:.85rem;font-weight:600;color:#B9BFD3;margin:14px 0 6px}
+.dl input[type=text],.dl select{width:100%;padding:.8em 1em;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--ink);font:inherit}
+.dl input:focus,.dl select:focus{border-color:var(--y);outline:none}
+.dl select option{color:#111}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opts label{margin:0;position:relative}
+.opts input{position:absolute;opacity:0}
+.opts span{display:block;padding:.55em 1em;border-radius:999px;border:1px solid var(--line);font-weight:600;font-size:.9rem;cursor:pointer;color:var(--ink)}
+.opts input:checked+span{background:var(--y);color:#17140F;border-color:var(--y)}
+.opts input:focus-visible+span{outline:2px solid var(--y);outline-offset:2px}
+.x{position:absolute;top:14px;right:14px;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--glass);color:var(--ink);cursor:pointer;font-size:1.2rem;line-height:1;padding:0}
+.em{min-height:1.4em;margin:10px 0 0;color:#FF8A8A;font-size:.9rem}
+.dl .btn.main{width:100%;margin-top:6px;padding:.95em}
+.dl .btn[disabled]{opacity:.6;cursor:wait}
+.hp{position:absolute;left:-9999px}
+.done{text-align:center;padding:24px 0 6px}
+.done .av{margin:0 auto 14px;color:var(--g);border-color:var(--g)}
+@media(max-width:900px){header .wrap{height:56px}.hero{min-height:0;display:block;padding:24px 0 40px}.hero .wrap{grid-template-columns:1fr;gap:28px}h1{font-size:clamp(2rem,9.6vw,3rem)}.lead{font-size:1rem}.demo{zoom:1!important}.wrap{padding:0 max(16px,env(safe-area-inset-left))}}
+@media(max-width:560px){.hero .row .btn.main{flex:1 1 100%;padding:.95em 1.2em}.note{text-align:center}.devices{flex-direction:column}.agent{margin:14px 0 0;width:min(100%,290px);flex:none;align-self:center}}
+@media(max-width:880px){
+ .hero .wrap{grid-template-columns:1fr;gap:36px}
+ .steps{grid-template-columns:1fr;gap:34px}.steps::before,.steps::after{display:none}
+ .bento{grid-template-columns:1fr}.t,.t.big{grid-column:auto}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{animation:none!important;transition:none!important}
+ html{scroll-behavior:auto}
+}
+@media(max-width:900px){.nav,.si{display:none}.mb{display:grid}.ig{grid-template-columns:1fr}.tabs{flex-direction:row;overflow-x:auto;gap:8px;scrollbar-width:none;margin:0 -16px;padding:0 16px}.tabs::-webkit-scrollbar{display:none}.tabs button{flex:0 0 auto;padding:12px 16px}.tabs button span{display:none}.mocks{height:300px}.fg{grid-template-columns:1fr 1fr}.fg>div:first-child{grid-column:1/-1}}
+@media(min-width:901px){.menu{display:none!important}}
+@media(max-width:420px){.hcta{display:none}.g2{grid-template-columns:1fr}.dl{padding:24px 18px 20px}}
+</style>
 </head>
 <body>
-<header class="top"><div class="wrap"><a class="logo" href="/">freecall.ng</a><a class="btn small" href="/app">Sign in</a></div></header>
-<section class="hero"><div class="wrap">
-  <h1>Customers call you free.<br>You never miss a call.</h1>
-  <p>Get a link and a QR code. Customers tap it and talk to your business over the internet, with no app and no airtime. Your whole team picks up from their phones.</p>
-  <p class="row"><a class="btn dark" href="/app">Create your call line</a><a id="demo" class="btn hidden" href="#">Try a demo call</a></p>
+<div class="bg" aria-hidden="true"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="phone" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></symbol><symbol id="mic" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v4"/></symbol><symbol id="spk" viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5zM19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></symbol><symbol id="wifi" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/></symbol><symbol id="lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol><symbol id="link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol></svg>
+
+<header><div class="wrap">
+  <a class="logo" href="/"><span class="dot"></span>freecall.ng</a>
+  <nav class="nav" id="nav" aria-label="Main"><span class="hl"></span><a href="#how">How it works</a><a href="#features">Features</a><a href="#integrations">Integrations</a><a href="#faq">FAQ</a></nav>
+  <div class="hr"><a class="si" href="/app">Sign in</a><button type="button" class="btn main sm hcta" data-open>Get early access</button>
+    <button type="button" class="mb" id="mb" aria-label="Menu" aria-expanded="false" aria-controls="menu"><svg viewBox="0 0 24 24"><path class="o" d="M4 8h16M4 16h16"/><path class="c" d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+</div>
+<div class="menu" id="menu"><a href="#how">How it works</a><a href="#features">Features</a><a href="#integrations">Integrations</a><a href="#faq">FAQ</a><a href="/app">Sign in</a><button type="button" class="btn main" data-open>Get early access</button></div></header>
+
+<main>
+<section class="hero" id="hero"><div class="wrap">
+  <div>
+    <h1>Customers call you free.<span>You never miss a call.</span></h1>
+    <p class="lead">Share a link or QR code. Customers tap it and talk to your business over the internet, with no app and no airtime. Your whole team answers from their phones.</p>
+    <div class="row"><button type="button" class="btn main" data-open>Get early access</button><a id="demo" class="btn hidden" href="#">Try a demo call</a></div>
+    <p class="note">Works in any phone browser. Invites go out in small batches.</p>
+  </div>
+
+  <div class="demo">
+   <div class="devices" id="stage" data-s="queue" role="group" aria-label="Interactive call demo">
+    <div class="phone"><div class="screen">
+      <div class="top"><span class="lk"><svg class="ic" viewBox="0 0 24 24"><use href="#lock"/></svg>freecall.ng/mama-put</span><span class="sig" aria-hidden="true"><i style="height:4px"></i><i style="height:7px"></i><i style="height:9px"></i><i style="height:12px"></i></span></div>
+      <div class="views">
+        <div class="v v-queue"><small>You are number</small>
+          <div class="ringbox"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="rt" cx="60" cy="60" r="52"/><circle class="rp" id="rp" cx="60" cy="60" r="52"/></svg><b id="num">5</b></div>
+          <b>in the queue</b><small id="eta">About 100 sec</small><em class="chip">Please keep this page open</em></div>
+        <div class="v v-ring"><div class="av"><svg class="ic" viewBox="0 0 24 24" style="width:26px;height:26px"><use href="#phone"/></svg></div><b>Connecting you</b><small>Ringing 3 agents</small></div>
+        <div class="v v-talk"><div class="av">T</div><b>Tunde</b><small>Mama Put, connected</small><span class="tmr" id="tm">00:00</span>
+          <div class="wave" aria-hidden="true"><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i><i style="--i:4"></i><i style="--i:5"></i><i style="--i:6"></i><i style="--i:7"></i><i style="--i:8"></i><i style="--i:9"></i><i style="--i:10"></i><i style="--i:11"></i><i style="--i:12"></i></div>
+          <em class="chip rec"><i></i>Recording on, with your consent</em></div>
+        <div class="v v-end"><div class="av"><svg class="ic" viewBox="0 0 24 24" style="width:26px;height:26px"><path d="M20 6L9 17l-5-5"/></svg></div><b>Call ended</b><small id="ed"></small><button class="again" id="again">Call again</button></div>
+      </div>
+      <div class="c3"><span id="cm"><svg class="ic" viewBox="0 0 24 24"><use href="#mic"/></svg><em id="cmt">Mic ready</em></span><span><svg class="ic" viewBox="0 0 24 24"><use href="#wifi"/></svg><em>Online <b id="ms">38</b> ms</em></span><span><svg class="ic" viewBox="0 0 24 24"><use href="#spk"/></svg><em id="cst">Speaker</em></span></div>
+      <div class="ctl"><button id="bm" aria-label="Mute microphone" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#mic"/><path class="sl" d="M3 3l18 18"/></svg></button><button id="bs" aria-label="Switch speaker" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#spk"/></svg></button><button class="end" id="be" aria-label="End call"><svg class="ic" viewBox="0 0 24 24"><use href="#phone"/></svg></button></div>
+    </div></div>
+    <div class="agent">
+      <div class="ah"><span>Agent app</span><span class="live">3 online</span></div>
+      <div class="ab">
+        <div class="a a-queue"><strong id="wait">5 callers waiting</strong><small>Next call comes from your Instagram bio</small></div>
+        <div class="a a-ring"><strong>Incoming call</strong><small>Ringing you and 2 others</small><button class="ans" id="ans">Answer</button></div>
+        <div class="a a-talk"><strong>On call <span id="t2">00:00</span></strong><small>Recording with consent</small></div>
+        <div class="a a-end"><strong>Call logged</strong><small>Saved to your reports</small></div>
+      </div>
+    </div>
+   </div>
+   <p class="cap">Simulated call. The buttons work.</p>
+   <span class="sr" id="lv" aria-live="polite"></span>
+  </div>
 </div></section>
-<main class="wrap">
-  <h2 style="margin-top:34px">How it works</h2>
-  <div class="steps">
-    <div class="step"><b>Pick your link</b>Choose a name like freecall.ng/mama-put and print the QR code for your door, flyers and delivery bags.</div>
-    <div class="step"><b>Your team answers</b>Agents sign in on their phones. When a call comes, available agents ring and the first to tap Answer takes it.</div>
-    <div class="step"><b>Nobody is left hanging</b>Callers wait in line and see their place. After hours they leave a voice note or a callback request.</div>
-  </div>
+
+<section class="s" id="how"><div class="wrap">
+  <h2>Live in three steps</h2>
+  <ol class="steps" id="steps">
+    <li><div class="n">1</div><h3>Pick your link</h3><p>Choose a name like freecall.ng/mama-put and print the QR code for your door, flyers and delivery bags.</p></li>
+    <li><div class="n">2</div><h3>Your team answers</h3><p>Agents sign in on their phones. When a call comes, available agents ring and the first to tap Answer takes it.</p></li>
+    <li><div class="n">3</div><h3>Nobody is left hanging</h3><p>Callers wait in line and see their place. After hours they leave a voice note or a callback request.</p></li>
+  </ol>
+</div></section>
+
+<section class="s" id="features"><div class="wrap">
   <h2>Built for how businesses really work</h2>
-  <div class="steps">
-    <div class="step"><b>Queue and team pick-up</b>Several agents, one link. Calls go to whoever is free.</div>
-    <div class="step"><b>Recording with consent</b>Callers are asked first. Review calls and add notes to improve service.</div>
-    <div class="step"><b>Reports</b>See answer rate, waiting time, busy hours and which channel brings calls.</div>
-    <div class="step"><b>Add it anywhere</b>Instagram bio, WhatsApp, Google listing, or one line of code for your website.</div>
+  <div class="bento">
+    <article class="t big"><h3>Queue and team pick-up</h3><p>Several agents, one link. Calls go to whoever is free.</p>
+      <div class="vis"><div class="qd" id="qd"></div><div class="pos"><small>Caller's place in line</small><span id="pos">3</span></div></div></article>
+    <article class="t"><h3>Recording with consent</h3><p>Callers are asked first. Review calls and add notes to improve service.</p>
+      <div class="vis"><div class="ask">This call may be recorded to improve service.<div><span class="ok">Allow</span><span>No thanks</span></div></div></div></article>
+    <article class="t"><h3>Reports</h3><p>Answer rate, waiting time, busy hours and which channel brings calls.</p>
+      <div class="vis"><div class="bars" aria-hidden="true"><i style="height:38%;--d:0s"></i><i style="height:62%;--d:.08s"></i><i style="height:48%;--d:.16s"></i><i style="height:86%;--d:.24s"></i><i style="height:70%;--d:.32s"></i><i style="height:94%;--d:.4s"></i><i style="height:56%;--d:.48s"></i></div></div></article>
+    <article class="t big"><h3>After hours, nobody is lost</h3><p>When no one is free, callers leave a voice note or ask for a callback.</p><div class="vis"><div class="vn" aria-hidden="true"><span class="pl"></span><div class="wave"><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i><i style="--i:4"></i><i style="--i:5"></i><i style="--i:6"></i><i style="--i:7"></i><i style="--i:8"></i><i style="--i:9"></i><i style="--i:10"></i><i style="--i:11"></i><i style="--i:12"></i><i style="--i:13"></i><i style="--i:14"></i></div><span class="chip" style="margin:0">Callback requested</span></div></div></article>
   </div>
-  <p><b>Free while we launch.</b> Every feature is free for early businesses.</p>
-  <div class="foot">freecall.ng is not for emergency services. <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></div>
+
+  </div></section>
+
+<section class="s" id="integrations"><div class="wrap">
+  <h2>One link, everywhere your customers are</h2>
+  <p class="sub">Paste your link anywhere. Each place gets its own tag, so your reports show which one brings calls.</p>
+  <div class="ig">
+    <div class="tabs" id="tabs" role="tablist" aria-label="Where to add your link">
+      <button role="tab" aria-selected="true" data-src="instagram"><b>Instagram</b><span>Put it in your bio</span><i></i></button>
+      <button role="tab" aria-selected="false" data-src="whatsapp" tabindex="-1"><b>WhatsApp</b><span>Send it in chats and broadcasts</span><i></i></button>
+      <button role="tab" aria-selected="false" data-src="google" tabindex="-1"><b>Google listing</b><span>Use it as your profile link</span><i></i></button>
+      <button role="tab" aria-selected="false" data-src="website" tabindex="-1"><b>Your website</b><span>One line of code adds a call button</span><i></i></button>
+      <button role="tab" aria-selected="false" data-src="qr" tabindex="-1"><b>QR and print</b><span>Doors, flyers and delivery bags</span><i></i></button>
+    </div>
+    <div class="pane">
+      <div class="lnk"><svg class="ic" viewBox="0 0 24 24"><use href="#lock"/></svg><span id="lk">freecall.ng/mama-put?src=<b>instagram</b></span></div>
+      <div class="mocks" role="tabpanel">
+        <div class="m on"><div class="card"><div class="pr"><div class="av2">M</div><div><b>mamaput_kitchen</b><small>Restaurant</small></div></div><p class="bio">Fresh amala, jollof and pepper soup. Ask us anything.</p><div class="hot"><svg class="ic" viewBox="0 0 24 24"><use href="#link"/></svg>freecall.ng/mama-put</div><div class="bt"><span>Follow</span><span>Message</span></div></div></div>
+        <div class="m"><div class="bub in">Hi, are you open today?</div><div class="bub out">Yes, until 9 PM. Call us free from here:<div class="lc"><b>Mama Put Kitchen</b><small>freecall.ng/mama-put</small><span>Call now</span></div></div></div>
+        <div class="m"><div class="card"><b>Mama Put Kitchen</b><small>Restaurant, open until 9 PM</small><div class="acts"><span>Directions</span><span>Save</span><span class="hot2">Call free</span></div></div></div>
+        <div class="m"><div class="card web"><u></u><u class="w"></u><u></u><u class="w"></u><div class="fab"><svg viewBox="0 0 24 24"><use href="#phone"/></svg></div></div><div class="code">&lt;script src="https://freecall.ng/widget.js" data-business="mama-put" async&gt;&lt;/script&gt;</div></div>
+        <div class="m"><div class="card qrc" id="qr"><div><b>Scan to call us free</b><small>No app and no airtime</small></div></div></div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<section class="s" id="faq"><div class="wrap">
+  <h2>Common questions</h2>
+  <div class="qs">
+    <details><summary>Do my customers need an app?</summary><p>No. They tap your link or scan your QR code and talk in their phone browser, with no app and no airtime.</p></details>
+    <details><summary>How does early access work?</summary><p>Join the list and tell us how your business takes calls. We invite businesses in small batches and help you set up your first call line.</p></details>
+    <details><summary>What will it cost?</summary><p>Pricing isn't final. The budget question in the form helps us set fair prices for businesses like yours, and early access members hear first.</p></details>
+    <details><summary>Are calls recorded?</summary><p>Only with the caller's consent. Callers are asked first, and you can review calls and add notes.</p></details>
+    <details><summary>Can I use it for emergencies?</summary><p>No. freecall.ng is not for emergency services.</p></details>
+  </div>
+</div></section>
+
+<section class="wrap"><div class="cta"><div class="in">
+  <h2>Get early access.</h2>
+  <p>Tell us how your business takes calls and we'll invite you to set up your call line.</p>
+  <button type="button" class="btn main" data-open>Get early access</button>
+</div></div></section>
 </main>
+
+<footer><div class="wrap">
+  <div class="fg">
+    <div><a class="logo" href="/"><span class="dot"></span>freecall.ng</a><p>Let customers call your business free, from a link.</p><button type="button" class="btn main sm" data-open>Get early access</button></div>
+    <nav aria-label="Product"><h4>Product</h4><a href="#how">How it works</a><a href="#features">Features</a><a href="#integrations">Integrations</a><a href="#faq">FAQ</a></nav>
+    <nav aria-label="Account"><h4>Account</h4><a href="/app">Sign in</a><button type="button" data-open>Get early access</button></nav>
+    <nav aria-label="Company"><h4>Company</h4><a href="mailto:hello@freecall.ng">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
+  </div>
+  <div class="fbar"><span>&copy; 2026 freecall.ng. Made for Nigerian businesses.</span><span>Not for emergency services.</span></div>
+  <div class="wm" aria-hidden="true">freecall.ng</div>
+</div></footer>
+
+<dialog id="ea" aria-labelledby="eat"><div class="dl">
+  <button type="button" class="x" id="eax" aria-label="Close">&times;</button>
+  <form id="eaf" novalidate>
+    <h2 id="eat">Get early access</h2>
+    <p class="sub">We invite businesses in small batches. Two answers are enough, the rest help us plan.</p>
+    <label for="eb">Business name</label><input type="text" id="eb" name="business" autocomplete="organization" required maxlength="120">
+    <label for="ec">Email or WhatsApp number</label><input type="text" id="ec" name="contact" autocomplete="email" required maxlength="160">
+    <div class="g2"><div><label for="et">Business type</label><select id="et" name="type"><option value="">Choose</option><option>Food and restaurants</option><option>Retail and e-commerce</option><option>Services and repairs</option><option>Health and clinics</option><option>Logistics and delivery</option><option>Other</option></select></div>
+    <div><label for="em">People answering calls</label><select id="em" name="team"><option value="">Choose</option><option>Just me</option><option>2 to 5</option><option>6 to 20</option><option>21 or more</option></select></div></div>
+    <label for="ew">Calls you get a week</label><select id="ew" name="calls"><option value="">Choose</option><option>Under 20</option><option>20 to 100</option><option>100 to 500</option><option>500 or more</option></select>
+    <label id="bl">What could you pay per month?</label>
+    <div class="opts" role="radiogroup" aria-labelledby="bl"><label><input type="radio" name="budget" value="Not sure yet"><span>Not sure yet</span></label><label><input type="radio" name="budget" value="Up to 5,000 naira"><span>Up to ₦5,000</span></label><label><input type="radio" name="budget" value="5,000 to 15,000 naira"><span>₦5,000 to ₦15,000</span></label><label><input type="radio" name="budget" value="Over 15,000 naira"><span>Over ₦15,000</span></label></div>
+    <input class="hp" type="text" name="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <p class="em" id="eam" role="alert"></p>
+    <button type="submit" class="btn main" id="eas">Join the list</button>
+  </form>
+  <div class="done hidden" id="ead"><div class="av"><svg class="ic" viewBox="0 0 24 24" style="width:26px;height:26px"><path d="M20 6L9 17l-5-5"/></svg></div><h2>You're on the list</h2><p class="sub">Thanks. We'll contact you when your invite is ready.</p><button type="button" class="btn" id="eac">Close</button></div>
+</div></dialog>
+
 <script src="/config.js"></script>
 <script>
-  var d = (window.FREECALL_CONFIG || {}).DEMO_SLUG;
-  if (d) { var a = document.getElementById('demo'); a.href = '/' + d + '?src=home'; a.classList.remove('hidden'); }
+(function(){
+  var rm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  var d=(window.FREECALL_CONFIG||{}).DEMO_SLUG;
+  if(d){var a=document.getElementById('demo');a.href='/'+d+'?src=home';a.classList.remove('hidden')}
+
+  /* hero: simulated caller and agent, fully interactive */
+  var S=document.getElementById('stage'),g=function(i){return document.getElementById(i)};
+  var num=g('num'),rp=g('rp'),eta=g('eta'),wait=g('wait'),tm=g('tm'),t2=g('t2'),ed=g('ed'),lv=g('lv'),ans=g('ans'),ms=g('ms');
+  var N0=5,C=326.7,n=N0,sec=0,tt,tms=[];
+  function T(f,m){tms.push(setTimeout(f,m))}
+  function clr(){tms.forEach(clearTimeout);tms=[];clearInterval(tt)}
+  function fmt(s){var m=Math.floor(s/60);s%=60;return '0'+m+':'+(s<10?'0':'')+s}
+  function set(s,say){S.dataset.s=s;lv.textContent=say}
+  function tick(){tm.textContent=t2.textContent=fmt(sec)}
+  function paint(){
+    num.textContent=n;rp.style.strokeDashoffset=C*(1-(N0-n+1)/N0);
+    eta.textContent=n===1?"You're next":'About '+n*20+' sec';
+    wait.textContent=n+(n===1?' caller waiting':' callers waiting');
+  }
+  function queue(){
+    clr();n=N0;sec=0;ans.classList.remove('tap');set('queue','You are number '+n+' in the queue');paint();
+    if(rm)return;
+    (function step(){T(function(){if(n>1){n--;paint();step()}else ring()},1100)})();
+  }
+  function ring(){clr();set('ring','Connecting you. Ringing 3 agents');T(function(){ans.classList.add('tap')},1700);T(talk,2000)}
+  function talk(){
+    clr();set('talk','Connected to Tunde');sec=rm?12:0;tick();
+    if(!rm){tt=setInterval(function(){sec++;tick()},1000);T(end,6200)}
+  }
+  function end(){
+    clr();ed.textContent=sec?'Call lasted '+fmt(sec):'You left the queue';
+    set('end','Call ended');if(!rm)T(queue,2800);
+  }
+  ans.onclick=function(){if(S.dataset.s==='ring'){ans.classList.add('tap');talk()}};
+  g('be').onclick=function(){if(S.dataset.s!=='end')end()};
+  g('again').onclick=queue;
+  g('bm').onclick=function(){var m=S.classList.toggle('muted');this.setAttribute('aria-pressed',m);g('cmt').textContent=m?'Mic muted':'Mic ready'};
+  g('bs').onclick=function(){var m=this.getAttribute('aria-pressed')!=='true';this.setAttribute('aria-pressed',m);g('cst').textContent=m?'Earpiece':'Speaker'};
+  if(rm){talk()}else{queue();setInterval(function(){ms.textContent=26+Math.floor(Math.random()*26)},1700)}
+
+
+  /* desktop: scale the demo so the whole hero fits the screen without scrolling */
+  var demo=document.querySelector('.demo');
+  function fit(){
+    if(innerWidth<=900){demo.style.zoom='';return}
+    demo.style.zoom=1;
+    var h=demo.offsetHeight,w=demo.getBoundingClientRect().width;
+    var z=Math.min(1,(innerHeight-64-36)/h,w/478);
+    demo.style.zoom=Math.max(.5,z).toFixed(3);
+  }
+  fit();addEventListener('resize',fit);addEventListener('load',fit);
+  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);
+
+  /* header: sliding pill, section spy, mobile menu */
+  var nav=document.getElementById('nav'),hl=nav.querySelector('.hl'),nl=nav.querySelectorAll('a'),act=null;
+  function mv(a){if(!a){hl.style.opacity=0;return}hl.style.opacity=1;hl.style.width=a.offsetWidth+'px';hl.style.transform='translateX('+a.offsetLeft+'px)'}
+  nl.forEach(function(a){a.addEventListener('mouseenter',function(){mv(a)});a.addEventListener('focus',function(){mv(a)})});
+  nav.addEventListener('mouseleave',function(){mv(act)});
+  if('IntersectionObserver' in window){
+    var so=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){act=nav.querySelector('a[href="#'+e.target.id+'"]');nl.forEach(function(a){a.classList.toggle('on',a===act)});mv(act)}})},{rootMargin:'-45% 0px -50% 0px'});
+    ['hero','how','features','integrations','faq'].forEach(function(i){var el=g(i);if(el)so.observe(el)});
+  }
+  var mb=g('mb'),menu=g('menu');
+  function menuTo(o){menu.classList.toggle('open',o);mb.setAttribute('aria-expanded',o)}
+  mb.onclick=function(){menuTo(!menu.classList.contains('open'))};
+  menu.addEventListener('click',function(e){if(e.target.closest('a,button'))menuTo(false)});
+  addEventListener('keydown',function(e){if(e.key==='Escape')menuTo(false)});
+
+  /* integrations: tabs with auto-play */
+  var zt=document.querySelectorAll('#tabs [role=tab]'),zm=document.querySelectorAll('.m'),zl=g('lk'),zi=0,zto,zauto=!rm,tabs=g('tabs');
+  function go(i){zi=i;zt.forEach(function(b,j){b.setAttribute('aria-selected',j===i);b.tabIndex=j===i?0:-1});zm.forEach(function(m,j){m.classList.toggle('on',j===i)});zl.innerHTML='freecall.ng/mama-put?src=<b>'+zt[i].dataset.src+'</b>'}
+  function sched(){zto=setTimeout(function(){go((zi+1)%zt.length);sched()},5200)}
+  function stop(){zauto=false;clearTimeout(zto);tabs.classList.remove('auto')}
+  zt.forEach(function(b,j){b.addEventListener('click',function(){stop();go(j)});b.addEventListener('keydown',function(e){var d=({ArrowDown:1,ArrowRight:1,ArrowUp:-1,ArrowLeft:-1})[e.key];if(d){e.preventDefault();stop();go((j+d+zt.length)%zt.length);zt[zi].focus()}})});
+  (function(){var N=21,p='',r=7;function f(x,y){for(var i=0;i<7;i++)for(var j=0;j<7;j++){if(i==0||j==0||i==6||j==6||(i>1&&i<5&&j>1&&j<5))p+='M'+(x+j)+' '+(y+i)+'h1v1h-1z'}}
+    f(0,0);f(14,0);f(0,14);
+    for(var y=0;y<N;y++)for(var x=0;x<N;x++){if((x<8&&y<8)||(x>12&&y<8)||(x<8&&y>12))continue;r=(Math.imul(r,1103515245)+12345)&2147483647;if((r>>16)&1)p+='M'+x+' '+y+'h1v1h-1z'}
+    g('qr').insertAdjacentHTML('afterbegin','<svg viewBox="-2 -2 25 25" width="128" height="128" shape-rendering="crispEdges" aria-hidden="true"><rect x="-2" y="-2" width="25" height="25" fill="#fff"/><path d="'+p+'" fill="#0A0D1A"/></svg>')})();
+  if('IntersectionObserver' in window&&zauto){var zo=new IntersectionObserver(function(es){if(es[0].isIntersecting){tabs.classList.add('auto');sched();zo.disconnect()}},{threshold:.4});zo.observe(tabs)}
+
+  /* early access form */
+  var dlg=g('ea'),ef=g('eaf'),eam=g('eam'),eas=g('eas');
+  document.querySelectorAll('[data-open]').forEach(function(b){b.addEventListener('click',function(e){e.preventDefault();menuTo(false);ef.classList.remove('hidden');g('ead').classList.add('hidden');eam.textContent='';dlg.showModal()})});
+  g('eax').onclick=g('eac').onclick=function(){dlg.close()};
+  dlg.addEventListener('click',function(e){if(e.target===dlg)dlg.close()});
+  ef.addEventListener('submit',function(e){
+    e.preventDefault();var d=new FormData(ef);if(d.get('hp'))return;
+    var b=(d.get('business')||'').trim(),c=(d.get('contact')||'').trim();
+    if(b.length<2||c.length<5){eam.textContent='Add your business name and an email or WhatsApp number.';return}
+    var cfg=window.FREECALL_CONFIG||{};
+    if(!cfg.SUPABASE_URL||/YOUR-PROJECT/.test(cfg.SUPABASE_URL)){eam.textContent='Sign-up is not available right now. Please try again later.';console.error('Set SUPABASE_URL and SUPABASE_ANON_KEY in config.js');return}
+    eam.textContent='';eas.disabled=true;eas.textContent='Saving...';
+    fetch(cfg.SUPABASE_URL+'/rest/v1/waitlist',{method:'POST',headers:{apikey:cfg.SUPABASE_ANON_KEY,Authorization:'Bearer '+cfg.SUPABASE_ANON_KEY,'Content-Type':'application/json',Prefer:'return=minimal'},
+      body:JSON.stringify({business:b,contact:c,business_type:d.get('type')||null,team_size:d.get('team')||null,calls_per_week:d.get('calls')||null,budget:d.get('budget')||null,src:new URLSearchParams(location.search).get('src')})})
+    .then(function(r){if(!r.ok)throw new Error(r.status);ef.reset();ef.classList.add('hidden');g('ead').classList.remove('hidden')})
+    .catch(function(err){console.error(err);eam.textContent='We could not save that. Check your connection and try again.'})
+    .then(function(){eas.disabled=false;eas.textContent='Join the list'});
+  });
+
+  /* queue demo */
+  var qd=document.getElementById('qd'),pos=document.getElementById('pos'),k=0,vals=['3','2','1','Connected'];
+  function q(){
+    var ahead=Math.max(2-k,0);
+    qd.innerHTML=new Array(ahead+1).join('<i></i>')+'<i class="me'+(k===3?' go':'')+'"></i>';
+    pos.textContent=vals[k];
+  }
+  q();
+  if(!rm){setInterval(function(){k=(k+1)%4;q()},2200)}
+
+  /* scroll reveals that carry meaning: steps fill the line, report bars grow */
+  var steps=document.getElementById('steps'),lis=steps.querySelectorAll('li');
+  function prog(){var n=steps.querySelectorAll('li.on').length;steps.style.setProperty('--p',n?(n-1)/2:0)}
+  if('IntersectionObserver' in window){
+    var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('on');io.unobserve(e.target);prog()}})},{threshold:.6});
+    lis.forEach(function(l){io.observe(l)});
+    document.querySelectorAll('.t').forEach(function(t){io.observe(t)});
+  }else{lis.forEach(function(l){l.classList.add('on')});document.querySelectorAll('.t').forEach(function(t){t.classList.add('on')});prog()}
+
+  /* pointer light on tiles and page background */
+  var bg=document.querySelector('.bg'),raf;
+  document.addEventListener('pointermove',function(e){
+    if(raf)return;
+    raf=requestAnimationFrame(function(){
+      raf=0;
+      bg.style.setProperty('--mx',(e.clientX/innerWidth*100)+'%');
+      bg.style.setProperty('--my',(e.clientY/innerHeight*100)+'%');
+      var t=e.target.closest&&e.target.closest('.t');
+      if(t){var r=t.getBoundingClientRect();t.style.setProperty('--x',(e.clientX-r.left)+'px');t.style.setProperty('--y2',(e.clientY-r.top)+'px')}
+    });
+  },{passive:true});
+})();
 </script>
 </body>
 </html>
