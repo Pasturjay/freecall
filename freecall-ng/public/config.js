@@ -1,4 +1,4 @@
-﻿// Fill these two values from Supabase: Project Settings > API.
+// Fill these two values from Supabase: Project Settings > API.
 // The anon key is designed to be public. Never put the service_role key here.
 window.FREECALL_CONFIG = {
   SUPABASE_URL: 'https://cdtyxkbdqmczelvjthdz.supabase.co',
