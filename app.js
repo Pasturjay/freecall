@@ -81,6 +81,13 @@ function notify(message) {
   toastTimer = setTimeout(() => toast.classList.remove("visible"), 2600);
 }
 
+function createTextElement(tag, className, text) {
+  const element = document.createElement(tag);
+  element.className = className;
+  element.textContent = text;
+  return element;
+}
+
 function makeDetailRow(title, description, action, label, disabled = false) {
   return `<div class="detail-row"><div><strong>${escapeHTML(title)}</strong><br><span>${escapeHTML(description)}</span></div><button class="detail-action" type="button" data-action="${action}" data-name="${escapeHTML(title)}" ${disabled ? "disabled" : ""}>${escapeHTML(label)}</button></div>`;
 }
@@ -149,7 +156,21 @@ function finishCall(button) {
     }
   }
   if (callRow) {
-    callRow.innerHTML = `<div class="caller-avatar avatar-violet">✓</div><div class="caller-info"><strong>${caller}</strong><span>Connected to Jamie Morgan</span></div><div class="wait-info"><span>IN CALL</span><strong>00:01</strong></div><div class="ringing-info"><small>Recording enabled</small></div><button class="button button-small button-green" data-action="end-call">End call</button>`;
+    const callerInfo = createTextElement("div", "caller-info", "");
+    callerInfo.append(createTextElement("strong", "", caller), createTextElement("span", "", "Connected to Jamie Morgan"));
+    const waitInfo = createTextElement("div", "wait-info", "");
+    waitInfo.append(createTextElement("span", "", "IN CALL"), createTextElement("strong", "", "00:01"));
+    const ringingInfo = createTextElement("div", "ringing-info", "");
+    ringingInfo.append(createTextElement("small", "", "Recording enabled"));
+    const endButton = createTextElement("button", "button button-small button-green", "End call");
+    endButton.dataset.action = "end-call";
+    callRow.replaceChildren(
+      createTextElement("div", "caller-avatar avatar-violet", "✓"),
+      callerInfo,
+      waitInfo,
+      ringingInfo,
+      endButton,
+    );
   } else {
     button.textContent = "In call";
     button.disabled = true;
