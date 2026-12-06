@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>freecall.ng: let customers call your business free</title>
+<meta name="description" content="Give customers a link or QR code to call your business free over the internet. Queue, team pick-up, recordings and reports included.">
+<meta name="theme-color" content="#F5B800">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/favicon.png">
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="logo" href="/">freecall.ng</a><a class="btn small" href="/app">Sign in</a></div></header>
+<section class="hero"><div class="wrap">
+  <h1>Customers call you free.<br>You never miss a call.</h1>
+  <p>Get a link and a QR code. Customers tap it and talk to your business over the internet, with no app and no airtime. Your whole team picks up from their phones.</p>
+  <p class="row"><a class="btn dark" id="create" href="/app">Create your call line</a><a class="btn" id="joinBtn" href="#early">Join the early access list</a><a id="demo" class="btn hidden" href="#">Try a demo call</a></p>
+  <p id="paused" class="hidden"><b>New sign-ups are paused for a short while.</b> Join the early access list and we will contact you when we open again.</p>
+</div></section>
+<main class="wrap">
+  <h2 style="margin-top:34px">How it works</h2>
+  <div class="steps">
+    <div class="step"><b>Pick your link</b>Choose a name like freecall.ng/mama-put and print the QR code for your door, flyers and delivery bags.</div>
+    <div class="step"><b>Your team answers</b>Agents sign in on their phones. When a call comes, available agents ring and the first to tap Answer takes it.</div>
+    <div class="step"><b>Nobody is left hanging</b>Callers wait in line and see their place. After hours they leave a voice note or a callback request.</div>
+  </div>
+  <h2>Built for how businesses really work</h2>
+  <div class="steps">
+    <div class="step"><b>Queue and team pick-up</b>Several agents, one link. Calls go to whoever is free.</div>
+    <div class="step"><b>Recording with consent</b>Callers are asked first. Review calls and add notes to improve service.</div>
+    <div class="step"><b>Reports</b>See answer rate, waiting time, busy hours and which channel brings calls.</div>
+    <div class="step"><b>Add it anywhere</b>Instagram bio, WhatsApp, Google listing, or one line of code for your website.</div>
+  </div>
+  <section id="early" style="margin:34px 0">
+    <h2>Join the early access list</h2>
+    <p>Tell us a little about your business. We help early businesses get set up first, and we will contact you using the details you give us.</p>
+    <form id="wl" class="card" novalidate style="max-width:560px">
+      <label for="wb">Business name</label><input id="wb" type="text" maxlength="120" autocomplete="organization">
+      <label for="wc">Phone, WhatsApp or email</label><input id="wc" type="text" maxlength="160" autocomplete="tel">
+      <label for="wt">Type of business</label>
+      <select id="wt"><option value="">Choose…</option><option>Restaurant or food</option><option>Shop or retail</option><option>Online seller</option><option>Clinic or health</option><option>School or training</option><option>Logistics or delivery</option><option>Real estate</option><option>Salon, repairs or other services</option><option>Bank or finance</option><option>NGO or government</option><option>Other</option></select>
+      <label for="wz">How many people answer calls?</label>
+      <select id="wz"><option value="">Choose…</option><option>Just me</option><option>2 to 5</option><option>6 to 15</option><option>16 to 50</option><option>More than 50</option></select>
+      <label for="wk">Roughly how many calls a week?</label>
+      <select id="wk"><option value="">Choose…</option><option>Under 20</option><option>20 to 100</option><option>100 to 500</option><option>More than 500</option></select>
+      <label for="wm">What could you pay each month for a call system?</label>
+      <select id="wm"><option value="">Choose…</option><option>Free only</option><option>Up to $10</option><option>$10 to $40</option><option>$40 to $150</option><option>More than $150</option></select>
+      <div class="sr" aria-hidden="true"><label for="wh">Leave this empty</label><input id="wh" type="text" tabindex="-1" autocomplete="off"></div>
+      <p class="muted" style="font-size:.85rem">We use these details only to contact you about freecall.ng. See our <a href="/privacy">privacy notice</a>.</p>
+      <p class="err" id="werr" role="alert"></p>
+      <button class="btn dark" id="wgo">Join the list</button>
+    </form>
+    <div id="wdone" class="card hidden" style="max-width:560px"><h3>You are on the list</h3><p>Thank you. We will contact you soon. You can also create your call line now if sign-ups are open.</p><p><a class="btn dark" href="/app">Create your call line</a></p></div>
+  </section>
+  <p><b>Free while we launch.</b> Every feature is free for early businesses.</p>
+  <div class="foot">freecall.ng is not for emergency services. <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></div>
+</main>
+<script src="/config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script type="module" src="/js/home.js"></script>
+<script>
+  var d = (window.FREECALL_CONFIG || {}).DEMO_SLUG;
+  if (d) { var a = document.getElementById('demo'); a.href = '/' + d + '?src=home'; a.classList.remove('hidden'); }
+</script>
+</body>
+</html>
