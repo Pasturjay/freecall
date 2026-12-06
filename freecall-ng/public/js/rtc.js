@@ -30,7 +30,7 @@ export class CallPeer {
   makePc() {
     const pc = new RTCPeerConnection({ iceServers: this.ice });
     this.localStream.getTracks().forEach((t) => pc.addTrack(t, this.localStream));
-    pc.ontrack = (e) => this.onRemoteStream && this.onRemoteStream(e.streams[0]);
+    pc.ontrack = (e) => this.onRemoteStream && this.onRemoteStream(e.streams[0] || new MediaStream([e.track]));
     pc.onicecandidate = (e) => { if (e.candidate) this.send({ t: 'ice', c: e.candidate.toJSON() }); };
     pc.onconnectionstatechange = () => {
       const s = pc.connectionState;
@@ -59,6 +59,9 @@ export class CallPeer {
       clearInterval(this.readyTimer);
       const pc = this.pc || this.makePc();
       await pc.setRemoteDescription(m.sdp);
+      // Make sure our microphone is on the negotiated line, so the caller can hear us.
+      const mic = this.localStream.getAudioTracks()[0];
+      pc.getTransceivers().forEach((t) => { if (t.receiver && t.receiver.track && t.receiver.track.kind === 'audio') { try { t.direction = 'sendrecv'; } catch { /* ignore */ } if (mic && t.sender.track !== mic) t.sender.replaceTrack(mic).catch(() => {}); } });
       await this.flush();
       await pc.setLocalDescription(await pc.createAnswer());
       this.send({ t: 'answer', sdp: pc.localDescription.toJSON() });

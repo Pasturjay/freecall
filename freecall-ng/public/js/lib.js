@@ -87,3 +87,30 @@ export const extForMime = (m) => (m.includes('mp4') ? 'm4a' : m.includes('ogg') 
 export function configMissingHTML() {
   return '<div class="card"><h2>Setup needed</h2><p>Open <code>public/config.js</code> and paste your Supabase project URL and anon key, then deploy again. The README explains each step.</p></div>';
 }
+
+// ---- Call audio: robust playback and live level meters ----
+export function playRemote(stream) {
+  const a = document.getElementById('remote'); if (!a) return;
+  a.muted = false; a.volume = 1; a.srcObject = stream;
+  const go = () => a.play().then(() => { const b = document.getElementById('snd'); if (b) b.remove(); })
+    .catch(() => {
+      if (document.getElementById('snd')) return;
+      const b = document.createElement('button');
+      b.id = 'snd'; b.className = 'btn snd'; b.textContent = 'Tap to turn on call sound';
+      b.onclick = () => { unlockAudio(); go(); }; document.body.appendChild(b);
+    });
+  go();
+  if (stream.addEventListener) stream.addEventListener('addtrack', go);
+}
+export function levelMeter(stream, onLevel) {
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') ac.resume();
+    const an = ac.createAnalyser(); an.fftSize = 256;
+    ac.createMediaStreamSource(stream).connect(an);
+    const buf = new Uint8Array(an.frequencyBinCount); let raf = 0;
+    const tick = () => { an.getByteTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v - 128)); onLevel(Math.min(1, m / 50)); raf = requestAnimationFrame(tick); };
+    tick();
+    return () => { cancelAnimationFrame(raf); try { ac.close(); } catch { /* ignore */ } };
+  } catch { return () => {}; }
+}

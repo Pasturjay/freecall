@@ -1,5 +1,5 @@
 // Customer-facing call page: freecall.ng/<slug>
-import { sb, cfg, configured, $, esc, fmtDur, clientKey, isInAppBrowser, pickAudioMime, extForMime, configMissingHTML } from './lib.js';
+import { sb, cfg, configured, $, esc, fmtDur, clientKey, isInAppBrowser, pickAudioMime, extForMime, configMissingHTML, playRemote, levelMeter } from './lib.js';
 import { CallPeer } from './rtc.js';
 
 const main = $('#main');
@@ -9,7 +9,7 @@ const source = (params.get('src') || 'link').slice(0, 80);
 if (params.get('embed')) document.body.classList.add('embed');
 
 let biz = null, callId = null, peer = null, pollTimer = null, tickTimer = null, presenceCh = null, agentsOnline = 0;
-let started = 0, ended = false;
+let started = 0, ended = false, stopMeter = null;
 
 const PHONE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.6a1 1 0 0 1-.25 1z"/></svg>';
 
@@ -99,7 +99,7 @@ async function startCall(consent) {
     callId = data; ended = false;
     peer = new CallPeer({
       callId, role: 'customer', localStream: stream,
-      onRemoteStream: (s) => { const a = $('#remote'); a.srcObject = s; a.play().catch(() => {}); },
+      onRemoteStream: (s) => playRemote(s),
       onState: (st) => { if (st === 'connected') onConnected(); else if (st === 'failed' || st === 'lost') finish('The connection dropped. You can call again.', false); },
       onHangup: () => finish('The agent ended the call.', true),
     });
@@ -148,15 +148,20 @@ function onConnected() {
   clearInterval(tickTimer);
   const t0 = Date.now();
   render(`<h1>You're connected</h1><div class="card" style="text-align:center"><div class="big" id="talk">0:00</div><p style="margin:0">Speak normally. The agent can hear you.</p></div>
+    <div class="meters" style="grid-template-columns:1fr"><div><small>Your voice</small><div class="lv" id="lvL"><i></i></div></div></div><p class="warn2 hidden" id="aWarn"></p>
     <p style="margin-top:16px"><button class="btn" id="mute">Mute</button> <button class="btn stop" id="hang">End call</button></p>`);
   tickTimer = setInterval(() => { if ($('#talk')) $('#talk').textContent = fmtDur((Date.now() - t0) / 1000); }, 1000);
-  let muted = false;
+  let muted = false, loud = 0; const mt0 = Date.now();
+  if (stopMeter) stopMeter();
+  const lm = levelMeter(peer.localStream, (v) => { loud = Math.max(loud, v); const e = $('#lvL i'); if (e) e.style.transform = 'scaleX(' + v + ')'; });
+  const ck = setInterval(() => { const w = $('#aWarn'); if (!w) return; const quiet = Date.now() - mt0 > 6000 && loud < 0.03; w.classList.toggle('hidden', !quiet); if (quiet) w.textContent = 'We cannot hear your microphone. Check it is not muted, then speak.'; }, 2000);
+  stopMeter = () => { lm(); clearInterval(ck); stopMeter = null; };
   $('#mute').onclick = () => { muted = !muted; peer.setMuted(muted); $('#mute').textContent = muted ? 'Unmute' : 'Mute'; };
   $('#hang').onclick = () => finish('Call ended.', true);
 }
 
 async function leave() {
-  clearInterval(pollTimer); clearInterval(tickTimer);
+  clearInterval(pollTimer); clearInterval(tickTimer); if (stopMeter) stopMeter();
   if (callId && !ended) { ended = true; await sb.rpc('end_call', { p_call_id: callId }); }
   if (peer) { peer.close(true); peer = null; }
 }

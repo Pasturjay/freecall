@@ -1,5 +1,5 @@
 // freecall.ng business app: sign in, take calls, history, messages, reports, team, settings.
-import { sb, configured, $, $$, esc, fmtDur, fmtTime, toast, store, unlockAudio, startRinger, stopRinger, pickAudioMime, extForMime, configMissingHTML } from './lib.js';
+import { sb, configured, $, $$, esc, fmtDur, fmtTime, toast, store, unlockAudio, playRemote, levelMeter, startRinger, stopRinger, pickAudioMime, extForMime, configMissingHTML } from './lib.js';
 import { CallPeer } from './rtc.js';
 import { renderAuth, isRecoveryLink } from './auth.js';
 
@@ -98,11 +98,9 @@ function showApp() {
       <select id="st"><option value="available">Available</option><option value="away">Away</option></select>
       <a class="btn small ghost hidden" style="color:var(--danfo);border-color:var(--danfo)" id="adminLink" href="/admin">Admin</a>
       <button class="btn small ghost" style="color:var(--danfo);border-color:var(--danfo)" id="out">Sign out</button></span>
-  </div></div><div class="stripe"></div>
-  <div class="wrap" id="banners"></div>
-  <div class="wrap" id="activeBox"></div>
+  </div></div>
   <nav class="tabs" role="tablist" id="tabs"></nav>
-  <div class="wrap"><div class="panel" id="panel"></div></div>`;
+  <main class="main"><div id="banners"></div><div id="activeBox"></div><div class="panel" id="panel"></div></main>`;
   $('#st').value = status;
   $('#st').onchange = () => setStatus($('#st').value);
   $('#out').onclick = signOut;
@@ -205,7 +203,7 @@ async function answer(c) {
   trackPresence(); drawActive(); refreshWaiting();
   active.peer = new CallPeer({
     callId: c.id, role: 'agent', localStream: stream,
-    onRemoteStream: (s) => { active.remote = s; const a = $('#remote'); a.srcObject = s; a.play().catch(() => {}); if (active.t0) startRecording(); },
+    onRemoteStream: (s) => { active.remote = s; playRemote(s); if (active.t0) { startRecording(); startMeters(); } },
     onState: (st) => { if (st === 'connected') onConnected(); else if (st === 'failed' || st === 'lost') endActive('Connection lost.'); },
     onHangup: () => endActive('The caller hung up.', false),
   });
@@ -217,13 +215,22 @@ function onConnected() {
   active.t0 = Date.now();
   $('#aStatus').textContent = 'Connected';
   active.timer = setInterval(() => { const e = $('#aTime'); if (e) e.textContent = fmtDur((Date.now() - active.t0) / 1000); }, 1000);
-  startRecording();
+  startRecording(); startMeters();
+}
+
+function startMeters() {
+  if (!active || active.stopMeters || !active.remote) return;
+  let heard = 0; const t0 = Date.now(), set = (id, v) => { const e = $('#' + id + ' i'); if (e) e.style.transform = 'scaleX(' + v + ')'; };
+  const l = levelMeter(active.stream, (v) => set('lvL', v)), r = levelMeter(active.remote, (v) => { heard = Math.max(heard, v); set('lvR', v); });
+  const chk = setInterval(() => { const w = $('#aWarn'); if (!w) return; const quiet = Date.now() - t0 > 7000 && heard < 0.03; w.classList.toggle('hidden', !quiet); if (quiet) w.textContent = 'No sound from the caller yet. Ask them to speak and check their microphone is on.'; }, 2000);
+  active.stopMeters = () => { l(); r(); clearInterval(chk); };
 }
 
 function drawActive() {
   $('#activeBox').innerHTML = `<div class="active" style="margin-top:14px">
     <div class="row" style="justify-content:space-between"><b>On a call · <span id="aStatus">Connecting…</span></b><span class="big" style="font-size:1.6rem" id="aTime">0:00</span></div>
     <p class="muted" style="margin:.3em 0 0">Caller from ${esc(active.source || 'link')}${active.consent ? ' · this call is being recorded with the caller’s consent' : ' · not recorded'}</p>
+    <div class="meters"><div><small>Caller</small><div class="lv" id="lvR"><i></i></div></div><div><small>You</small><div class="lv" id="lvL"><i></i></div></div></div><p class="warn2 hidden" id="aWarn"></p>
     <label for="notes">Notes (saved when the call ends)</label><textarea id="notes" maxlength="2000"></textarea>
     <div class="row" style="margin-top:10px"><button class="btn" id="mute">Mute</button><button class="btn stop" id="end">End call</button></div></div>`;
   $('#mute').onclick = () => { active.muted = !active.muted; active.peer.setMuted(active.muted); $('#mute').textContent = active.muted ? 'Unmute' : 'Mute'; };
@@ -247,7 +254,7 @@ function startRecording() {
 
 async function endActive(msg, notify = true) {
   const a = active; if (!a || a.ending) return; a.ending = true;
-  clearInterval(a.timer);
+  clearInterval(a.timer); if (a.stopMeters) a.stopMeters();
   const notes = ($('#notes') && $('#notes').value.trim()) || '';
   let blob = null;
   if (a.rec) {

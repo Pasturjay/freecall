@@ -1,0 +1,98 @@
+/* freecall.ng UI v2: modern dark dashboard and caller. Loads after styles.css. */
+:root{--bg:#0A0D1A;--ink:#EDEFF7;--mute:#8E96B0;--line:rgba(255,255,255,.1);--glass:rgba(255,255,255,.05);--y:#F5B800;--g:#35E39A;--r:#FF6B5E;--rad:16px;--nav:232px;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
+html,body{background:var(--bg)}
+body{color:var(--ink);background:radial-gradient(60% 40% at 80% -5%,rgba(245,184,0,.12),transparent 70%),var(--bg);min-height:100vh;min-height:100dvh;-webkit-tap-highlight-color:transparent;overflow-x:hidden}
+a{color:var(--y)}.muted{color:var(--mute)}.stripe{display:none}
+h1,h2,h3{letter-spacing:-.03em}
+label{color:#B9BFD3;font-weight:600;font-size:.9rem}
+.btn{border:1px solid var(--line);background:var(--glass);color:var(--ink);border-radius:999px;padding:.65em 1.2em;min-height:44px;font-weight:700;transition:transform .15s,background .2s}
+.btn:hover{background:rgba(255,255,255,.11)}.btn:active{transform:scale(.97)}
+.btn.dark{background:var(--y);color:#17140F;border-color:var(--y)}.btn.dark:hover{background:#ffc82a}
+.btn.go{background:var(--g);color:#06210F;border-color:var(--g)}
+.btn.stop{background:var(--r);color:#2A0804;border-color:var(--r)}
+.btn.ghost{background:transparent}
+.btn.small{min-height:36px;padding:.35em .9em;font-size:.88rem;border-width:1px}
+input[type=text],input[type=email],input[type=password],input[type=tel],input[type=time],input[type=number],select,textarea{background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--ink);border-radius:12px;font-size:16px;min-height:44px}
+input:focus,select:focus,textarea:focus{border-color:var(--y);outline:0;box-shadow:0 0 0 3px rgba(245,184,0,.2)}
+select option{color:#111}
+.err{color:var(--r)}
+.pill{background:var(--glass);border:1px solid var(--line);color:var(--ink)}
+.pill.go{background:rgba(53,227,154,.14);border-color:rgba(53,227,154,.5);color:var(--g)}
+.pill.stop{background:rgba(255,107,94,.14);border-color:rgba(255,107,94,.5);color:var(--r)}
+.pill.warn{background:rgba(245,184,0,.14);border-color:rgba(245,184,0,.5);color:var(--y)}
+.card,.item,.detail,.step{border:1px solid var(--line);background:var(--glass);border-radius:var(--rad);color:var(--ink)}
+.item{padding:14px 16px}
+.item.ring{background:rgba(245,184,0,.12);border-color:var(--y);animation:pulse 1.2s infinite alternate}
+@keyframes pulse{to{box-shadow:0 0 0 6px rgba(245,184,0,.22)}}
+.detail.ok{border-color:rgba(53,227,154,.5)}
+.danger{border:1px solid rgba(255,107,94,.5);border-radius:var(--rad)}
+.codebox{background:rgba(0,0,0,.4);border:1px solid var(--line);border-radius:12px}
+.toast{background:#151A30;color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 50px -10px rgba(0,0,0,.6)}
+dialog{background:#0D1124;color:var(--ink);border:1px solid var(--line);border-radius:24px;max-width:calc(100vw - 20px);max-height:calc(100dvh - 20px)}
+dialog::backdrop{background:rgba(5,7,15,.72);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+
+/* tables */
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:var(--rad);-webkit-overflow-scrolling:touch}
+.tbl{background:transparent;border-collapse:separate;border-spacing:0;font-size:.9rem}
+.tbl th{background:rgba(255,255,255,.06);color:var(--mute);font-size:.74rem;text-transform:uppercase;letter-spacing:.05em;border:0;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl td{border:0;border-bottom:1px solid var(--line)}
+.tbl tr:hover td{background:rgba(255,255,255,.03)}
+.tbl input[type=text],.tbl input[type=number]{min-height:36px}
+
+/* KPIs, charts */
+.kpis{gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.kpi{border:1px solid var(--line);background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.02));border-radius:var(--rad);padding:16px;color:var(--mute);font-size:.88rem}
+.kpi b{color:var(--ink);font-size:clamp(1.5rem,4vw,2rem)}
+.chart{border-bottom:1px solid var(--line)}
+.chart .col i{background:linear-gradient(var(--y),rgba(245,184,0,.2));border:0;border-radius:6px 6px 2px 2px}
+.chart .col i b{background:var(--g)}
+.barrow i{background:linear-gradient(90deg,var(--y),rgba(245,184,0,.25));border:0;border-radius:6px}
+.legend span:before{border:0;border-radius:3px}
+
+/* live call card, meters */
+.active{border:1px solid var(--g);background:linear-gradient(160deg,rgba(53,227,154,.13),rgba(255,255,255,.02));border-radius:20px;box-shadow:0 0 40px rgba(53,227,154,.15)}
+.meters{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.meters small{color:var(--mute);font-size:.8rem}
+.lv{height:8px;border-radius:6px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:4px}
+.lv i{display:block;height:100%;background:linear-gradient(90deg,var(--g),var(--y));transform-origin:left;transform:scaleX(0);transition:transform .08s}
+.warn2{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:rgba(255,107,94,.12);border:1px solid rgba(255,107,94,.4);color:#FFB4AC;font-size:.9rem}
+.snd{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + var(--sab));z-index:60;background:var(--y);color:#17140F;border-color:var(--y)}
+
+/* dashboard shell: sidebar on desktop, bottom nav on phones */
+.bar{background:rgba(10,13,26,.8);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-bottom:1px solid var(--line);color:var(--ink);padding-top:var(--sat)}
+.bar .wrap{max-width:none;padding:10px clamp(14px,3vw,32px)}
+.bar .logo{color:var(--ink)!important}
+.bar select{background:var(--glass);border:1px solid var(--line);color:var(--ink);min-height:40px}
+.bar .btn.ghost{color:var(--ink)!important;border-color:var(--line)!important}
+.panel{padding:clamp(16px,3vw,28px) 0 40px;min-width:0}
+#root:has(>.tabs){display:grid;grid-template-columns:var(--nav) minmax(0,1fr);grid-template-areas:"bar bar" "tabs main";grid-template-rows:auto 1fr;min-height:100vh;min-height:100dvh}
+#root:has(>.tabs)>.bar{grid-area:bar}
+#root:has(>.tabs)>.tabs{grid-area:tabs}
+#root:has(>.tabs)>.wrap,#root:has(>.tabs)>.main{grid-area:main;max-width:none;width:100%;min-width:0;padding:0 clamp(14px,3vw,32px)}
+.tabs{position:sticky;top:0;align-self:start;height:100vh;height:100dvh;flex-direction:column;overflow-y:auto;padding:14px 10px;gap:4px;border:0;border-right:1px solid var(--line);background:transparent;z-index:10}
+.tabs button{text-align:left;border:0;border-radius:12px;padding:.75em 1em;color:var(--mute);margin:0;background:none;border-bottom:0;position:relative}
+.tabs button:hover{background:var(--glass);color:var(--ink)}
+.tabs button[aria-selected=true]{background:rgba(245,184,0,.12);color:var(--y)}
+.tabs button[aria-selected=true]::before{content:"";position:absolute;left:-10px;top:10px;bottom:10px;width:3px;border-radius:3px;background:var(--y)}
+@media(max-width:899px){
+  #root:has(>.tabs){display:block;padding-bottom:calc(76px + var(--sab))}
+  .bar{position:sticky;top:0;z-index:20}
+  .bar .wrap{gap:8px}
+  .tabs{position:fixed;left:0;right:0;bottom:0;top:auto;height:auto;flex-direction:row;overflow-x:auto;padding:8px 8px calc(8px + var(--sab));gap:4px;background:rgba(10,13,26,.94);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-top:1px solid var(--line);border-right:0;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs button{flex:0 0 auto;padding:.65em .9em;font-size:.88rem;white-space:nowrap;text-align:center}
+  .tabs button[aria-selected=true]::before{left:50%;top:auto;bottom:2px;width:16px;height:3px;transform:translateX(-50%)}
+  .toast{bottom:calc(88px + var(--sab))}
+  .row>.btn{flex:1 1 auto}
+}
+
+/* customer call page */
+body.caller{background:radial-gradient(70% 45% at 50% 0%,rgba(245,184,0,.2),transparent 70%),var(--bg);color:var(--ink)}
+.caller main{max-width:440px;padding:calc(22px + var(--sat)) 18px calc(26px + var(--sab))}
+.caller h1{font-size:clamp(1.7rem,7.5vw,2.4rem)}
+.caller .card{border-radius:22px;padding:18px}
+.callbtn{background:var(--y);color:#17140F;border:0;width:min(56vw,210px);animation:ringp 2.2s infinite}
+@keyframes ringp{0%{box-shadow:0 0 0 0 rgba(245,184,0,.5)}70%,100%{box-shadow:0 0 0 28px rgba(245,184,0,0)}}
+.stars button{color:var(--y)}
+@media(max-height:620px){.callbtn{width:140px;margin:8px auto}.caller h1{margin-bottom:.25em}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
