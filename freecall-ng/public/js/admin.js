@@ -1,9 +1,9 @@
 // freecall.ng platform admin: overview, businesses, users, plans, settings, admins, activity log.
-import { sb, configured, $, $$, esc, fmtTime, toast, configMissingHTML } from './lib.js';
+import { sb, configured, $, $$, esc, fmtTime, fmtDur, toast, configMissingHTML, initNav } from './lib.js';
 import { renderAuth, isRecoveryLink } from './auth.js';
 
 const root = $('#root');
-let session = null, tab = 'overview', plans = [], openAfter = null;
+let session = null, tab = 'overview', plans = [], openAfter = null, liveTimer = null, fullTimer = null;
 const authOpts = { redirectPath: '/admin', allowSignup: false, signInTitle: 'Admin sign in', brand: 'freecall.ng admin', note: 'Platform admins only.', onPasswordChanged: () => route() };
 const TABS = [['overview', 'Overview'], ['businesses', 'Businesses'], ['users', 'Users'], ['waitlist', 'Waitlist'], ['plans', 'Plans'], ['settings', 'Settings'], ['admins', 'Admins'], ['log', 'Activity log']];
 
@@ -68,14 +68,15 @@ function denied() {
 async function signOut() { await sb.auth.signOut(); location.href = '/admin'; }
 function shell() {
   root.innerHTML = `<div class="bar"><div class="wrap"><span class="logo" style="color:var(--danfo)">freecall.ng admin</span>
-    <span class="row"><span style="color:#fff;font-size:.85rem">${esc(session.user.email || '')}</span>
+    <span class="row"><span class="em" style="color:#fff;font-size:.85rem">${esc(session.user.email || '')}</span>
     <a class="btn small ghost" style="color:var(--danfo);border-color:var(--danfo)" href="/app">Business app</a>
     <button class="btn small ghost" style="color:var(--danfo);border-color:var(--danfo)" id="out">Sign out</button></span></div></div><div class="stripe"></div>
     <nav class="tabs" id="tabs" role="tablist"></nav><div class="wrap"><div class="panel" id="panel"></div></div>`;
   $('#out').onclick = signOut;
+  initNav(root);
 }
 function open(k) {
-  tab = k;
+  tab = k; clearInterval(liveTimer); clearInterval(fullTimer);
   $('#tabs').innerHTML = TABS.map(([id, l]) => `<button role="tab" data-k="${id}" aria-selected="${id === k}">${l}</button>`).join('');
   $$('#tabs button').forEach((b) => (b.onclick = () => open(b.dataset.k)));
   ({ overview, businesses, users, waitlist, plans: plansTab, settings, admins, log }[k])();
@@ -83,30 +84,71 @@ function open(k) {
 }
 
 // ---------------- Overview ----------------
+const ago = (iso) => { const s = Math.max(0, (Date.now() - new Date(iso)) / 1000); return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + 'm ago' : s < 86400 ? Math.floor(s / 3600) + 'h ago' : Math.floor(s / 86400) + 'd ago'; };
+const ICON = { call: '📞', message: '✉️', business: '🏢', waitlist: '⏳' };
+function countUp(el) {
+  const to = Number(el.dataset.n || 0), from = Number(el.dataset.from || 0);
+  if (from === to || matchMedia('(prefers-reduced-motion:reduce)').matches) { el.textContent = to.toLocaleString(); el.dataset.from = to; return; }
+  const t0 = performance.now(), d = 700;
+  const step = (t) => { const k = Math.min(1, (t - t0) / d), e = 1 - Math.pow(1 - k, 3); el.textContent = Math.round(from + (to - from) * e).toLocaleString(); if (k < 1) requestAnimationFrame(step); else el.dataset.from = to; };
+  requestAnimationFrame(step);
+}
+const kpi = (n, l, sfx = '') => `<div class="kpi"><b><span data-n="${Number(n) || 0}">0</span>${sfx}</b>${l}</div>`;
+
 async function overview() {
   $('#panel').innerHTML = '<p class="muted">Loading…</p>';
-  const [o, wl] = await Promise.all([api('admin_overview'), api('admin_waitlist', { p_limit: 1 })]);
+  const [o, wl, lv] = await Promise.all([api('admin_overview'), api('admin_waitlist', { p_limit: 1 }), api('admin_live')]);
   const rate = o.calls_30d ? Math.round((o.answered_30d / o.calls_30d) * 100) : 0;
   const max = Math.max(1, ...o.daily.map((d) => d.calls));
-  $('#panel').innerHTML = `<h2>Platform overview</h2>
-    <div class="kpis">
-      <div class="kpi"><b>${o.businesses}</b>businesses</div><div class="kpi"><b>${o.users}</b>user accounts</div>
-      <div class="kpi"><b>${o.active_businesses_30d}</b>active in 30 days</div><div class="kpi"><b>${o.new_businesses_7d}</b>new this week</div>
-      <div class="kpi"><b>${o.calls_7d}</b>calls (7 days)</div><div class="kpi"><b>${o.calls_30d}</b>calls (30 days)</div>
-      <div class="kpi"><b>${rate}%</b>answered (30 days)</div><div class="kpi"><b>${o.minutes_30d}</b>call minutes (30 days)</div>
-      <div class="kpi"><b>${o.messages_30d}</b>messages left (30 days)</div><div class="kpi"><b>${o.suspended}</b>suspended</div><div class="kpi"><b>${wl.total}</b>on the waitlist</div>
+  const hello = new Date().toLocaleTimeString([], { timeZone: 'Africa/Lagos', hour: 'numeric' });
+  $('#panel').innerHTML = `
+    <div class="livehead"><div><h2>Platform overview</h2><span class="muted" id="stamp"></span></div><span class="livepill" role="status"><i></i>Live</span></div>
+    <div class="hero4" id="hero"></div>
+    <div class="grid2">
+      <div class="glass"><h3>Right now</h3><div id="livecalls"></div></div>
+      <div class="glass"><h3>Answer rate (30 days)</h3><div class="gauge"><div class="ring" style="--p:${rate}"><span>${rate}%</span></div>
+        <div class="muted" style="font-size:.92rem">${o.answered_30d} of ${o.calls_30d} calls answered<br>${o.minutes_30d} minutes talked<br>${o.messages_30d} messages left</div></div></div>
     </div>
-    ${o.roles ? `<h3>People and roles</h3><div class="kpis">
-      <div class="kpi"><b>${o.roles.platform_admins}</b>platform admins</div><div class="kpi"><b>${o.roles.owners}</b>business owners</div>
-      <div class="kpi"><b>${o.roles.admins}</b>business admins</div><div class="kpi"><b>${o.roles.agents}</b>agents</div>
-      <div class="kpi"><b>${o.roles.unassigned}</b>users with no business</div><div class="kpi"><b>${o.roles.open_invites}</b>open invite codes</div></div>` : ''}
+    <div class="kpis">${kpi(o.businesses, 'businesses')}${kpi(o.users, 'user accounts')}${kpi(o.active_businesses_30d, 'active in 30 days')}${kpi(o.new_businesses_7d, 'new this week')}${kpi(o.calls_7d, 'calls (7 days)')}${kpi(o.calls_30d, 'calls (30 days)')}${kpi(o.suspended, 'suspended')}${kpi(wl.total, 'on the waitlist')}</div>
+    ${o.roles ? `<div class="kpis">${kpi(o.roles.platform_admins, 'platform admins')}${kpi(o.roles.owners, 'business owners')}${kpi(o.roles.admins, 'business admins')}${kpi(o.roles.agents, 'agents')}${kpi(o.roles.unassigned, 'users with no business')}${kpi(o.roles.open_invites, 'open invite codes')}</div>` : ''}
     <p><button class="btn dark" id="goOnboard">Onboard a new business</button> <button class="btn" id="goUsers">Manage users and roles</button></p>
-    <h3>Calls per day (last 14 days)</h3>
-    <div class="chart" role="img" aria-label="Calls per day">${o.daily.map((d) => `<div class="col" title="${esc(d.day)}: ${d.calls} calls, ${d.answered} answered"><i style="height:${(d.calls / max) * 100}%"><b style="height:${d.calls ? (d.answered / d.calls) * 100 : 0}%"></b></i><span>${esc(String(d.day).slice(8))}</span></div>`).join('')}</div>
-    <div class="legend"><span class="a">All calls</span><span class="b">Answered</span></div>
-    <h3>Businesses by plan</h3><div class="list">${Object.entries(o.by_plan).map(([p, n]) => `<div class="item"><span><b>${esc(p)}</b></span><span>${n}</span></div>`).join('') || '<div class="item muted">None yet.</div>'}</div>`;
+    <div class="grid2">
+      <div class="glass"><h3>Calls per day (14 days)</h3><div class="chart" role="img" aria-label="Calls per day">${o.daily.map((d) => `<div class="col" title="${esc(d.day)}: ${d.calls} calls, ${d.answered} answered"><i style="height:${(d.calls / max) * 100}%"><b style="height:${d.calls ? (d.answered / d.calls) * 100 : 0}%"></b></i><span>${esc(String(d.day).slice(8))}</span></div>`).join('')}</div>
+        <div class="legend"><span class="a">All calls</span><span class="b">Answered</span></div></div>
+      <div class="glass"><h3>Busiest hours (Lagos time, 30 days)</h3><div class="heat" id="heat"></div><div class="heatx"><span>12am</span><span>6am</span><span>12pm</span><span>6pm</span><span>11pm</span></div>
+        <h3 style="margin-top:18px">Businesses by plan</h3><div class="lb">${Object.entries(o.by_plan).map(([p, n]) => `<div><span><b>${esc(p)}</b></span><em>${n}</em></div>`).join('') || '<span class="muted">None yet.</span>'}</div></div>
+    </div>
+    <div class="grid2">
+      <div class="glass"><h3>Top businesses (30 days)</h3><div class="lb" id="top"></div></div>
+      <div class="glass"><h3>Activity</h3><div class="feed" id="feed"></div></div>
+    </div>`;
   $('#goOnboard').onclick = () => { openAfter = onboard; open('businesses'); };
   $('#goUsers').onclick = () => open('users');
+  paintLive(lv, true);
+  $$('#panel .kpi [data-n]').forEach(countUp);
+  // The live strip refreshes every 8 seconds, the whole page every minute, and both pause when the tab is hidden.
+  liveTimer = setInterval(async () => { if (document.hidden || tab !== 'overview') return; try { const { data } = await sb.rpc('admin_live'); if (data) paintLive(data, false); } catch { /* keep last */ } }, 8000);
+  fullTimer = setInterval(() => { if (!document.hidden && tab === 'overview') overview(); }, 60000);
+}
+let lastFeedAt = '';
+function paintLive(lv, first) {
+  if (!$('#hero')) return;
+  const prev = first ? {} : { waiting: Number(($('#hero [data-k=waiting]') || {}).dataset?.n), active: Number(($('#hero [data-k=active]') || {}).dataset?.n) };
+  const cell = (k, label, n, cls) => `<div class="big4 ${cls || ''}" data-cell="${k}"><small>${label}</small><b><span data-k="${k}" data-n="${n}" data-from="${first ? 0 : (($('#hero [data-k=' + k + ']') || {}).dataset || {}).n || 0}">0</span></b></div>`;
+  $('#hero').innerHTML = cell('waiting', 'Ringing now', lv.waiting, lv.waiting ? 'hot' : '') + cell('active', 'On a call now', lv.active, lv.active ? 'on' : '') + cell('today', 'Calls today', lv.calls_today) + cell('ans', 'Answered today', lv.answered_today) + cell('msg', 'New messages', lv.messages_new);
+  $$('#hero [data-n]').forEach(countUp);
+  if (!first && lv.waiting > (prev.waiting || 0)) { const c = $('#hero [data-cell=waiting]'); if (c) c.classList.add('flash'); }
+  $('#livecalls').innerHTML = lv.live_calls.length
+    ? lv.live_calls.map((c) => `<div class="livecall ${c.status === 'waiting' ? 'w' : 'a'}"><span><b>${esc(c.business)}</b><br><small class="muted">${c.status === 'waiting' ? 'Ringing' : 'On a call'}${c.source ? ' · ' + esc(c.source) : ''}</small></span><b>${fmtDur((Date.now() - new Date(c.since)) / 1000)}</b></div>`).join('')
+    : '<p class="muted" style="margin:0">No calls right now. New calls appear here the moment they start.</p>';
+  const hmax = Math.max(1, ...lv.hours.map((h) => h.n));
+  $('#heat').innerHTML = lv.hours.map((h) => `<i style="--a:${(h.n / hmax).toFixed(2)}" title="${h.h}:00 · ${h.n} calls"></i>`).join('');
+  const tmax = Math.max(1, ...lv.top.map((t) => t.calls));
+  $('#top').innerHTML = lv.top.length ? lv.top.map((t, i) => `<div><span><b>${i + 1}. ${esc(t.name)}</b> <em>${esc(t.plan)}</em></span><em>${t.calls} calls · ${t.calls ? Math.round((t.answered / t.calls) * 100) : 0}% answered</em><u><i style="width:${(t.calls / tmax) * 100}%"></i></u></div>`).join('') : '<span class="muted">No calls yet.</span>';
+  const fresh = lastFeedAt;
+  $('#feed').innerHTML = lv.feed.length ? lv.feed.map((f) => `<div class="${!first && fresh && f.at > fresh ? 'new' : ''}"><span class="ic">${ICON[f.kind] || '•'}</span><span><b>${esc(f.who)}</b> ${esc(f.what)}</span><span class="t">${ago(f.at)}</span></div>`).join('') : '<span class="muted">Nothing yet.</span>';
+  if (lv.feed[0]) lastFeedAt = lv.feed[0].at;
+  $('#stamp').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' · refreshes automatically';
 }
 
 // ---------------- Businesses ----------------

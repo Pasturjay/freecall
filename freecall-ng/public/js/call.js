@@ -1,5 +1,5 @@
 // Customer-facing call page: freecall.ng/<slug>
-import { sb, cfg, configured, $, esc, fmtDur, clientKey, isInAppBrowser, pickAudioMime, extForMime, configMissingHTML, playRemote, levelMeter } from './lib.js';
+import { sb, cfg, configured, $, esc, fmtDur, clientKey, isInAppBrowser, pickAudioMime, extForMime, configMissingHTML, playRemote, primeAudio, retryPlay, levelMeter } from './lib.js';
 import { CallPeer } from './rtc.js';
 
 const main = $('#main');
@@ -81,6 +81,7 @@ function beforeCall() {
 }
 
 async function startCall(consent) {
+  primeAudio(); // inside the tap, so the agent's voice is allowed to play
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
@@ -102,6 +103,7 @@ async function startCall(consent) {
       onRemoteStream: (s) => playRemote(s),
       onState: (st) => { if (st === 'connected') onConnected(); else if (st === 'failed' || st === 'lost') finish('The connection dropped. You can call again.', false); },
       onHangup: () => finish('The agent ended the call.', true),
+      onStats: (st) => callStats(st),
     });
     await peer.start();
     showWaiting();
@@ -143,19 +145,28 @@ async function poll() {
   }
 }
 
+let deaf = 0, mute2 = 0;
+function callStats(st) {
+  const w = $('#aWarn'); if (!w) return;
+  deaf = st.receiving ? 0 : deaf + 1; mute2 = st.sending ? 0 : mute2 + 1;
+  if (deaf >= 3) { retryPlay(); w.dataset.s = '1'; w.textContent = 'You cannot hear the agent? Tap the yellow button to turn on sound, or raise your volume.'; w.classList.remove('hidden'); }
+  else if (mute2 >= 3) { w.dataset.s = '1'; w.textContent = 'Your voice is not being sent. Check your microphone is on.'; w.classList.remove('hidden'); }
+  else if (w.dataset.s) { delete w.dataset.s; w.classList.add('hidden'); }
+}
 function onConnected() {
   if ($('#talk')) return;
   clearInterval(tickTimer);
   const t0 = Date.now();
   render(`<h1>You're connected</h1><div class="card" style="text-align:center"><div class="big" id="talk">0:00</div><p style="margin:0">Speak normally. The agent can hear you.</p></div>
-    <div class="meters" style="grid-template-columns:1fr"><div><small>Your voice</small><div class="lv" id="lvL"><i></i></div></div></div><p class="warn2 hidden" id="aWarn"></p>
+    <div class="meters"><div><small>Agent</small><div class="lv" id="lvR"><i></i></div></div><div><small>You</small><div class="lv" id="lvL"><i></i></div></div></div><p class="warn2 hidden" id="aWarn"></p>
     <p style="margin-top:16px"><button class="btn" id="mute">Mute</button> <button class="btn stop" id="hang">End call</button></p>`);
   tickTimer = setInterval(() => { if ($('#talk')) $('#talk').textContent = fmtDur((Date.now() - t0) / 1000); }, 1000);
   let muted = false, loud = 0; const mt0 = Date.now();
   if (stopMeter) stopMeter();
   const lm = levelMeter(peer.localStream, (v) => { loud = Math.max(loud, v); const e = $('#lvL i'); if (e) e.style.transform = 'scaleX(' + v + ')'; });
-  const ck = setInterval(() => { const w = $('#aWarn'); if (!w) return; const quiet = Date.now() - mt0 > 6000 && loud < 0.03; w.classList.toggle('hidden', !quiet); if (quiet) w.textContent = 'We cannot hear your microphone. Check it is not muted, then speak.'; }, 2000);
-  stopMeter = () => { lm(); clearInterval(ck); stopMeter = null; };
+  const rm = peer.remoteStream ? levelMeter(peer.remoteStream, (v) => { const e = $('#lvR i'); if (e) e.style.transform = 'scaleX(' + v + ')'; }) : () => {};
+  const ck = setInterval(() => { const w = $('#aWarn'); if (!w || w.dataset.s) return; const quiet = Date.now() - mt0 > 6000 && loud < 0.03; w.classList.toggle('hidden', !quiet); if (quiet) w.textContent = 'We cannot hear your microphone. Check it is not muted, then speak.'; }, 2000);
+  stopMeter = () => { lm(); rm(); clearInterval(ck); stopMeter = null; };
   $('#mute').onclick = () => { muted = !muted; peer.setMuted(muted); $('#mute').textContent = muted ? 'Unmute' : 'Mute'; };
   $('#hang').onclick = () => finish('Call ended.', true);
 }

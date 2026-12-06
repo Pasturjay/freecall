@@ -1,5 +1,5 @@
 // freecall.ng business app: sign in, take calls, history, messages, reports, team, settings.
-import { sb, configured, $, $$, esc, fmtDur, fmtTime, toast, store, unlockAudio, playRemote, levelMeter, startRinger, stopRinger, pickAudioMime, extForMime, configMissingHTML } from './lib.js';
+import { sb, configured, $, $$, esc, fmtDur, fmtTime, toast, store, unlockAudio, primeAudio, retryPlay, initNav, playRemote, levelMeter, startRinger, stopRinger, pickAudioMime, extForMime, configMissingHTML } from './lib.js';
 import { CallPeer } from './rtc.js';
 import { renderAuth, isRecoveryLink } from './auth.js';
 
@@ -101,6 +101,7 @@ function showApp() {
   </div></div>
   <nav class="tabs" role="tablist" id="tabs"></nav>
   <main class="main"><div id="banners"></div><div id="activeBox"></div><div class="panel" id="panel"></div></main>`;
+  initNav(root);
   $('#st').value = status;
   $('#st').onchange = () => setStatus($('#st').value);
   $('#out').onclick = signOut;
@@ -192,7 +193,7 @@ setInterval(() => $$('[data-since]').forEach((e) => { e.textContent = fmtDur((Da
 async function answer(c) {
   if (!c) return;
   if (active) return toast('Finish your current call first.');
-  unlockAudio();
+  primeAudio(); // inside the tap, so the caller's voice is allowed to play
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false }); }
   catch { return toast('Allow the microphone to take calls.'); }
@@ -206,10 +207,19 @@ async function answer(c) {
     onRemoteStream: (s) => { active.remote = s; playRemote(s); if (active.t0) { startRecording(); startMeters(); } },
     onState: (st) => { if (st === 'connected') onConnected(); else if (st === 'failed' || st === 'lost') endActive('Connection lost.'); },
     onHangup: () => endActive('The caller hung up.', false),
+    onStats: (st) => agentStats(st),
   });
   try { await active.peer.start(); } catch (e) { toast(e.message || 'Could not start the call.'); endActive('Call could not start.'); }
 }
 
+let aDeaf = 0, aMute = 0;
+function agentStats(st) {
+  const w = $('#aWarn'); if (!w || !active) return;
+  aDeaf = st.receiving ? 0 : aDeaf + 1; aMute = st.sending ? 0 : aMute + 1;
+  if (aMute >= 3) { w.dataset.s = '1'; w.textContent = 'Your voice is not reaching the caller. Check your microphone, then tap Mute and Unmute once.'; w.classList.remove('hidden'); }
+  else if (aDeaf >= 3) { retryPlay(); w.dataset.s = '1'; w.textContent = 'No sound from the caller. Ask them to speak, or tap the yellow button to turn on sound.'; w.classList.remove('hidden'); }
+  else if (w.dataset.s) { delete w.dataset.s; w.classList.add('hidden'); }
+}
 function onConnected() {
   if (!active || active.t0) return;
   active.t0 = Date.now();
@@ -222,7 +232,7 @@ function startMeters() {
   if (!active || active.stopMeters || !active.remote) return;
   let heard = 0; const t0 = Date.now(), set = (id, v) => { const e = $('#' + id + ' i'); if (e) e.style.transform = 'scaleX(' + v + ')'; };
   const l = levelMeter(active.stream, (v) => set('lvL', v)), r = levelMeter(active.remote, (v) => { heard = Math.max(heard, v); set('lvR', v); });
-  const chk = setInterval(() => { const w = $('#aWarn'); if (!w) return; const quiet = Date.now() - t0 > 7000 && heard < 0.03; w.classList.toggle('hidden', !quiet); if (quiet) w.textContent = 'No sound from the caller yet. Ask them to speak and check their microphone is on.'; }, 2000);
+  const chk = setInterval(() => { const w = $('#aWarn'); if (!w || w.dataset.s) return; const quiet = Date.now() - t0 > 7000 && heard < 0.03; w.classList.toggle('hidden', !quiet); if (quiet) w.textContent = 'No sound from the caller yet. Ask them to speak and check their microphone is on.'; }, 2000);
   active.stopMeters = () => { l(); r(); clearInterval(chk); };
 }
 

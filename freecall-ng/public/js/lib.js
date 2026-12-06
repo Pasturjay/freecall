@@ -88,19 +88,47 @@ export function configMissingHTML() {
   return '<div class="card"><h2>Setup needed</h2><p>Open <code>public/config.js</code> and paste your Supabase project URL and anon key, then deploy again. The README explains each step.</p></div>';
 }
 
-// ---- Call audio: robust playback and live level meters ----
-export function playRemote(stream) {
+// ---- Call audio: robust playback ----
+// Phones (iPhones especially) only allow sound that was started by a tap. primeAudio() is called inside the tap
+// that starts or answers a call, so the voice from the other side can play later.
+const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
+let fallbackSrc = null, lastStream = null;
+export function primeAudio() {
+  try {
+    unlockAudio();
+    const a = document.getElementById('remote'); if (!a) return;
+    a.muted = false; a.volume = 1; a.setAttribute('playsinline', '');
+    a.src = SILENT_WAV;
+    const p = a.play(); if (p && p.catch) p.catch(() => {});
+  } catch { /* ignore */ }
+}
+function hideSnd() { const b = document.getElementById('snd'); if (b) b.remove(); }
+function showSnd() {
+  if (document.getElementById('snd')) return;
+  const b = document.createElement('button');
+  b.id = 'snd'; b.className = 'btn snd'; b.textContent = 'Tap to turn on call sound';
+  b.onclick = () => retryPlay(); document.body.appendChild(b);
+}
+export function retryPlay() {
+  unlockAudio();
+  const a = document.getElementById('remote'); if (!a || !lastStream) return;
+  a.muted = false; a.volume = 1;
+  const p = a.play();
+  if (p && p.then) p.then(() => { try { fallbackSrc && fallbackSrc.disconnect(); fallbackSrc = null; } catch { /* ignore */ } hideSnd(); }).catch(() => {});
+}
+export async function playRemote(stream) {
   const a = document.getElementById('remote'); if (!a) return;
-  a.muted = false; a.volume = 1; a.srcObject = stream;
-  const go = () => a.play().then(() => { const b = document.getElementById('snd'); if (b) b.remove(); })
-    .catch(() => {
-      if (document.getElementById('snd')) return;
-      const b = document.createElement('button');
-      b.id = 'snd'; b.className = 'btn snd'; b.textContent = 'Tap to turn on call sound';
-      b.onclick = () => { unlockAudio(); go(); }; document.body.appendChild(b);
-    });
-  go();
-  if (stream.addEventListener) stream.addEventListener('addtrack', go);
+  lastStream = stream;
+  try { a.pause(); a.removeAttribute('src'); } catch { /* ignore */ }
+  a.srcObject = stream; a.muted = false; a.volume = 1;
+  try { await a.play(); hideSnd(); return true; } catch { /* blocked: use Web Audio and ask for one tap */ }
+  try {
+    unlockAudio();
+    if (ac) { try { fallbackSrc && fallbackSrc.disconnect(); } catch { /* ignore */ } fallbackSrc = ac.createMediaStreamSource(stream); fallbackSrc.connect(ac.destination); }
+  } catch { /* ignore */ }
+  showSnd();
+  document.addEventListener('pointerdown', retryPlay, { once: true });
+  return false;
 }
 export function levelMeter(stream, onLevel) {
   try {
@@ -113,4 +141,21 @@ export function levelMeter(stream, onLevel) {
     tick();
     return () => { cancelAnimationFrame(raf); try { ac.close(); } catch { /* ignore */ } };
   } catch { return () => {}; }
+}
+
+// ---- Dashboard menu: left sidebar on wide screens, header button + slide-in drawer on phones ----
+export function initNav(root) {
+  const bar = root.querySelector('.bar .wrap'); if (!bar || root.dataset.nav) return;
+  root.dataset.nav = '1';
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'burger'; b.setAttribute('aria-label', 'Open menu'); b.setAttribute('aria-expanded', 'false');
+  b.innerHTML = '<i></i><i></i><i></i>';
+  bar.insertBefore(b, bar.firstChild);
+  const scrim = document.createElement('div'); scrim.className = 'scrim'; root.appendChild(scrim);
+  const set = (open) => { root.classList.toggle('nav-open', open); b.setAttribute('aria-expanded', String(open)); b.setAttribute('aria-label', open ? 'Close menu' : 'Open menu'); };
+  b.onclick = () => set(!root.classList.contains('nav-open'));
+  scrim.onclick = () => set(false);
+  root.addEventListener('click', (e) => { if (e.target.closest('.tabs button')) set(false); }, true);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') set(false); });
+  matchMedia('(min-width:900px)').addEventListener('change', (m) => { if (m.matches) set(false); });
 }
