@@ -96,3 +96,27 @@ body.caller{background:var(--danfo);min-height:100vh;display:flex;flex-direction
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--road);color:var(--danfo);padding:.7em 1.1em;border-radius:6px;font-weight:700;z-index:50;max-width:92vw}
 .codebox{background:var(--road);color:#fff;padding:12px;border-radius:6px;overflow-x:auto;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all}
 .qr svg{width:200px;height:200px;border:3px solid var(--road);background:#fff;padding:8px}
+
+/* admin */
+.chart{display:flex;align-items:flex-end;gap:4px;height:150px;border-bottom:3px solid var(--road);padding-top:8px}
+.chart .col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;min-width:0}
+.chart .col i{display:block;position:relative;width:100%;background:var(--danfo);border:2px solid var(--road);min-height:3px}
+.chart .col i b{position:absolute;left:0;right:0;bottom:0;background:var(--go)}
+.chart .col span{font-size:.68rem;margin-top:3px}
+.legend{display:flex;gap:14px;font-size:.85rem;margin:8px 0 18px}
+.legend span:before{content:"";display:inline-block;width:12px;height:12px;border:2px solid var(--road);margin-right:5px;vertical-align:-1px}
+.legend .a:before{background:var(--danfo)} .legend .b:before{background:var(--go)}
+.pill.warn{background:var(--danfo)}
+.detail{border:3px solid var(--road);background:#fff;border-radius:8px;padding:16px;margin-bottom:18px}
+.danger{border:3px solid var(--stop);border-radius:8px;padding:12px;margin-top:16px}
+.tbl input[type=text],.tbl input[type=number]{padding:.3em .4em;min-width:70px}
+
+/* admin: onboarding, roles, assign dialog */
+.detail.ok{border-color:var(--go)}
+.detail h3 small,.item small{font-weight:400}
+.item select{padding:.35em .5em;font-weight:700;border-width:2px}
+dialog{border:3px solid var(--road);border-radius:8px;padding:18px 20px;width:min(92vw,460px);background:var(--paper);color:var(--road)}
+dialog::backdrop{background:rgba(23,20,15,.6)}
+dialog h3{font-size:1.3rem}
+.tbl .pill{font-size:.78rem;padding:.05em .6em}
+@media (max-width:640px){.tbl{font-size:.85rem}.row>.btn{flex:1 1 auto}}

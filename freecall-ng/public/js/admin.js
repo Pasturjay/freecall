@@ -3,7 +3,7 @@ import { sb, configured, $, $$, esc, fmtTime, toast, configMissingHTML } from '.
 import { renderAuth, isRecoveryLink } from './auth.js';
 
 const root = $('#root');
-let session = null, tab = 'overview', plans = [];
+let session = null, tab = 'overview', plans = [], openAfter = null;
 const authOpts = { redirectPath: '/admin', allowSignup: false, signInTitle: 'Admin sign in', brand: 'freecall.ng admin', note: 'Platform admins only.', onPasswordChanged: () => route() };
 const TABS = [['overview', 'Overview'], ['businesses', 'Businesses'], ['users', 'Users'], ['waitlist', 'Waitlist'], ['plans', 'Plans'], ['settings', 'Settings'], ['admins', 'Admins'], ['log', 'Activity log']];
 
@@ -21,6 +21,17 @@ function csv(name, rows) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([[keys.join(','), ...rows.map((r) => keys.map((k) => q(r[k])).join(','))].join('\n')], { type: 'text/csv' }));
   a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+const slugify = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+async function copy(t) { try { await navigator.clipboard.writeText(t); toast('Copied'); } catch { prompt('Copy this:', t); } }
+const ROLES = ['owner', 'admin', 'agent'];
+const roleOpts = (sel) => ROLES.map((r) => `<option value="${r}" ${r === sel ? 'selected' : ''}>${r[0].toUpperCase() + r.slice(1)}</option>`).join('');
+const planOpts = (sel) => plans.map((p) => `<option value="${esc(p.code)}" ${p.code === sel ? 'selected' : ''}>${esc(p.name)} (${money(p.price_usd)})</option>`).join('');
+const inviteMsg = (biz, code, role) => `Hello! Your freecall.ng call line for ${biz} is ready.\n\n1. Open ${location.origin}/app and create an account.\n2. Choose "Join a team" and enter this code: ${code}\n3. You will join as ${role === 'owner' ? 'the owner' : 'an ' + role}.\n\nThe code works once.`;
+const waShare = (msg) => 'https://wa.me/?text=' + encodeURIComponent(msg);
+async function fillFreeUsers(listId) {
+  try { const l = await sb.rpc('admin_free_users', { p_search: '' }); const el = $('#' + listId); if (el && l.data) el.innerHTML = l.data.map((u) => `<option value="${esc(u.email)}"></option>`).join(''); } catch { /* optional */ }
 }
 
 // ---------------- Auth and shell ----------------
@@ -68,6 +79,7 @@ function open(k) {
   $('#tabs').innerHTML = TABS.map(([id, l]) => `<button role="tab" data-k="${id}" aria-selected="${id === k}">${l}</button>`).join('');
   $$('#tabs button').forEach((b) => (b.onclick = () => open(b.dataset.k)));
   ({ overview, businesses, users, waitlist, plans: plansTab, settings, admins, log }[k])();
+  if (openAfter) { const f = openAfter; openAfter = null; f(); }
 }
 
 // ---------------- Overview ----------------
@@ -84,23 +96,70 @@ async function overview() {
       <div class="kpi"><b>${rate}%</b>answered (30 days)</div><div class="kpi"><b>${o.minutes_30d}</b>call minutes (30 days)</div>
       <div class="kpi"><b>${o.messages_30d}</b>messages left (30 days)</div><div class="kpi"><b>${o.suspended}</b>suspended</div><div class="kpi"><b>${wl.total}</b>on the waitlist</div>
     </div>
+    ${o.roles ? `<h3>People and roles</h3><div class="kpis">
+      <div class="kpi"><b>${o.roles.platform_admins}</b>platform admins</div><div class="kpi"><b>${o.roles.owners}</b>business owners</div>
+      <div class="kpi"><b>${o.roles.admins}</b>business admins</div><div class="kpi"><b>${o.roles.agents}</b>agents</div>
+      <div class="kpi"><b>${o.roles.unassigned}</b>users with no business</div><div class="kpi"><b>${o.roles.open_invites}</b>open invite codes</div></div>` : ''}
+    <p><button class="btn dark" id="goOnboard">Onboard a new business</button> <button class="btn" id="goUsers">Manage users and roles</button></p>
     <h3>Calls per day (last 14 days)</h3>
     <div class="chart" role="img" aria-label="Calls per day">${o.daily.map((d) => `<div class="col" title="${esc(d.day)}: ${d.calls} calls, ${d.answered} answered"><i style="height:${(d.calls / max) * 100}%"><b style="height:${d.calls ? (d.answered / d.calls) * 100 : 0}%"></b></i><span>${esc(String(d.day).slice(8))}</span></div>`).join('')}</div>
     <div class="legend"><span class="a">All calls</span><span class="b">Answered</span></div>
     <h3>Businesses by plan</h3><div class="list">${Object.entries(o.by_plan).map(([p, n]) => `<div class="item"><span><b>${esc(p)}</b></span><span>${n}</span></div>`).join('') || '<div class="item muted">None yet.</div>'}</div>`;
+  $('#goOnboard').onclick = () => { openAfter = onboard; open('businesses'); };
+  $('#goUsers').onclick = () => open('users');
 }
 
 // ---------------- Businesses ----------------
 let bizRows = [], bizSearch = '';
 async function businesses() {
   $('#panel').innerHTML = `<h2>Businesses</h2>
-    <div class="row"><input id="q" type="text" class="grow" placeholder="Search name, link or owner email" value="${esc(bizSearch)}" aria-label="Search businesses"><button class="btn small" id="csv">Export CSV</button></div>
+    <div class="row"><input id="q" type="text" class="grow" placeholder="Search name, link or owner email" value="${esc(bizSearch)}" aria-label="Search businesses"><button class="btn small" id="csv">Export CSV</button><button class="btn dark small" id="onb">+ Onboard a business</button></div>
     <div id="detail" style="margin-top:14px"></div><div class="scroll" style="margin-top:14px"><table class="tbl"><thead><tr><th>Business</th><th>Owner</th><th>Plan</th><th>Team</th><th>Calls 30d</th><th>Minutes 30d</th><th>Last call</th><th></th></tr></thead><tbody id="rows"><tr><td colspan="8">Loading…</td></tr></tbody></table></div>
     <p><button class="btn small hidden" id="more">Load more</button></p>`;
   let t; $('#q').oninput = () => { clearTimeout(t); t = setTimeout(() => { bizSearch = $('#q').value; loadBiz(true); }, 350); };
   $('#csv').onclick = () => csv('businesses.csv', bizRows);
+  $('#onb').onclick = onboard;
   $('#more').onclick = () => loadBiz(false);
   loadBiz(true);
+}
+
+// Create a business for a client and hand over the owner code or confirm the owner.
+function onboard() {
+  $('#detail').innerHTML = `<div class="detail"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Onboard a business</h3><button class="btn small ghost" id="close">Close</button></div>
+    <p class="muted">Creates the call line for a client. If the owner already has an account and is not in a business, they become the owner now. Otherwise you get a one-time owner code to send them.</p>
+    <form id="ob" novalidate><div class="row" style="align-items:flex-start">
+      <div class="grow"><label for="obn">Business name</label><input id="obn" type="text" maxlength="80" placeholder="Mama Ngozi's Kitchen"></div>
+      <div class="grow"><label for="obs">Link name</label><input id="obs" type="text" maxlength="40" placeholder="mamangozi" autocapitalize="off"><small class="muted" id="obv"></small></div></div>
+      <div class="row" style="align-items:flex-start"><div class="grow"><label for="obpl">Plan</label><select id="obpl">${planOpts('free')}</select></div>
+      <div class="grow"><label for="obe">Owner email (optional)</label><input id="obe" type="email" list="obfree" placeholder="owner@theirbusiness.com"><datalist id="obfree"></datalist></div></div>
+      <label for="obt">Private note (only admins see it)</label><textarea id="obt" maxlength="1000" placeholder="Who they are, how they found us, what was agreed"></textarea>
+      <p class="err" id="oberr" role="alert"></p><button class="btn dark" id="obgo">Create business</button></form></div>`;
+  fillFreeUsers('obfree');
+  const upd = () => { $('#obv').textContent = location.host + '/' + ($('#obs').value || '…'); };
+  $('#obn').oninput = () => { if (!$('#obs').dataset.edited) { $('#obs').value = slugify($('#obn').value); upd(); } };
+  $('#obs').oninput = () => { $('#obs').dataset.edited = '1'; upd(); };
+  $('#close').onclick = () => { $('#detail').innerHTML = ''; };
+  $('#detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('#ob').onsubmit = async (e) => {
+    e.preventDefault();
+    const name = $('#obn').value.trim(), err = $('#oberr'); err.textContent = '';
+    if (name.length < 2) { err.textContent = 'Enter the business name.'; return; }
+    $('#obgo').disabled = true;
+    try {
+      const res = await api('admin_create_business', { p_name: name, p_slug: $('#obs').value, p_plan: $('#obpl').value, p_owner_email: $('#obe').value, p_note: $('#obt').value });
+      onboarded(res, name); loadBiz(true);
+    } catch (x) { err.textContent = x.message || 'Could not create the business.'; $('#obgo').disabled = false; }
+  };
+}
+function onboarded(res, name) {
+  const url = location.origin + '/' + res.slug;
+  const msg = res.invite_code ? inviteMsg(name, res.invite_code, 'owner') : `Hello! Your freecall.ng call line for ${name} is ready: ${url}\nSign in at ${location.origin}/app with ${res.owner_email}.`;
+  $('#detail').innerHTML = `<div class="detail ok"><h3>${esc(name)} is live</h3>
+    <p>Call link: <a href="${esc(url)}" target="_blank" rel="noopener"><b>${esc(url)}</b></a></p>
+    ${res.invite_code ? `<p>The owner has no account yet. Send them this one-time owner code:</p><div class="codebox">${esc(res.invite_code)}</div>` : `<p><b>${esc(res.owner_email)}</b> is now the owner and can sign in at <b>/app</b>.</p>`}
+    <p class="muted" style="margin-top:12px">A message you can send:</p><div class="codebox">${esc(msg)}</div>
+    <div class="row" style="margin-top:12px"><button class="btn" id="cm">Copy message</button><a class="btn" target="_blank" rel="noopener" href="${esc(waShare(msg))}">Share on WhatsApp</a><button class="btn dark" id="mg">Manage this business</button><button class="btn ghost" id="an">Onboard another</button></div></div>`;
+  $('#cm').onclick = () => copy(msg); $('#mg').onclick = () => bizDetail(res.id); $('#an').onclick = onboard;
 }
 async function loadBiz(reset) {
   if (reset) bizRows = [];
@@ -112,54 +171,130 @@ async function loadBiz(reset) {
   $$('#rows button').forEach((b) => (b.onclick = () => bizDetail(b.dataset.id)));
   $('#more').classList.toggle('hidden', rows.length < 50);
 }
-async function bizDetail(id) {
+async function bizDetail(id, scroll = true) {
   const d = await api('admin_business_detail', { p_id: id });
-  const b = d.business;
+  const b = d.business, invites = d.invites || [];
   $('#detail').innerHTML = `<div class="detail"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(b.name)} <span class="muted">/${esc(b.slug)}</span></h3><button class="btn small ghost" id="close">Close</button></div>
     <p class="muted">Created ${esc(fmtTime(b.created_at))} · ${d.calls_total} calls in total · ${d.calls_30d} in 30 days (${d.answered_30d} answered) · ${d.recordings} recordings · ${d.messages_new} unread messages · ${d.open_invites} open invites</p>
     <div class="row" style="align-items:flex-start">
-      <div class="grow"><label for="dp">Plan</label><select id="dp">${plans.map((p) => `<option value="${esc(p.code)}" ${p.code === b.plan ? 'selected' : ''}>${esc(p.name)} (${money(p.price_usd)})</option>`).join('')}</select>
+      <div class="grow"><label for="dnm">Business name</label><input id="dnm" type="text" maxlength="80" value="${esc(b.name)}">
+        <label for="dp">Plan</label><select id="dp">${planOpts(b.plan)}</select>
         <label class="check"><input type="checkbox" id="ds" ${b.suspended ? 'checked' : ''}> Suspend this call line (callers cannot reach it)</label></div>
       <div class="grow"><label for="dn">Private admin note</label><textarea id="dn" maxlength="1000">${esc(b.admin_note || '')}</textarea></div></div>
-    <p><button class="btn dark" id="dsave">Save changes</button></p>
-    <h3>Team</h3><div class="list">${d.members.map((m) => `<div class="item"><span><b>${esc(m.name)}</b> · ${esc(m.email)} · ${esc(m.role)}${m.banned ? ' · <span class="pill stop">blocked</span>' : ''}<br><small class="muted">Last sign-in ${m.last_sign_in_at ? esc(fmtTime(m.last_sign_in_at)) : 'never'}</small></span>${m.role !== 'owner' ? `<button class="btn small ghost" data-rm="${esc(m.user_id)}">Remove from team</button>` : ''}</div>`).join('')}</div>
-    <h3 style="margin-top:16px">Recent calls</h3><div class="scroll"><table class="tbl"><thead><tr><th>When</th><th>From</th><th>Status</th><th>Wait (s)</th><th>Length (s)</th><th>Rating</th></tr></thead><tbody>${d.recent_calls.map((c) => `<tr><td>${esc(fmtTime(c.created_at))}</td><td>${esc(c.source || '')}</td><td>${esc(c.status)}</td><td>${val(c.wait_seconds)}</td><td>${val(c.duration_seconds)}</td><td>${c.rating ? '★'.repeat(c.rating) : ''}</td></tr>`).join('') || '<tr><td colspan="6">No calls yet.</td></tr>'}</tbody></table></div>
+    <p><button class="btn dark" id="dsave">Save changes</button> <a class="btn ghost" href="/${esc(b.slug)}" target="_blank" rel="noopener">Open call page</a></p>
+
+    <h3>Team and roles</h3>
+    <div class="list">${d.members.map((m) => `<div class="item"><span><b>${esc(m.name)}</b> · ${esc(m.email)}${m.banned ? ' <span class="pill stop">blocked</span>' : ''}<br><small class="muted">Last sign-in ${m.last_sign_in_at ? esc(fmtTime(m.last_sign_in_at)) : 'never'}</small></span>
+      <span class="row"><select data-role="${esc(m.user_id)}" data-was="${esc(m.role)}" data-email="${esc(m.email)}" aria-label="Role for ${esc(m.email)}" style="width:auto">${roleOpts(m.role)}</select>${m.role !== 'owner' ? `<button class="btn small ghost" data-rm="${esc(m.user_id)}">Remove</button>` : ''}</span></div>`).join('') || '<div class="item muted">Nobody is in this business yet. Add someone below or create an invite code.</div>'}</div>
+
+    <h3 style="margin-top:18px">Add someone who already has an account</h3>
+    <form id="ap" class="row" style="align-items:flex-end" novalidate>
+      <div class="grow"><label for="ape">Email</label><input id="ape" type="email" list="apfree" placeholder="person@example.com"><datalist id="apfree"></datalist></div>
+      <div><label for="apr">Role</label><select id="apr">${roleOpts('agent')}</select></div>
+      <div class="grow"><label for="apn">Display name (optional)</label><input id="apn" type="text" maxlength="60"></div>
+      <label class="check"><input type="checkbox" id="apm"> Move them if they are in another business</label>
+      <button class="btn dark">Add to team</button></form>
+    <p class="muted" style="margin-top:6px">Suggestions are accounts that are not in any business yet. Making someone the owner turns the current owner into an admin.</p>
+
+    <h3 style="margin-top:18px">Invite codes (for people without an account)</h3>
+    <div class="list">${invites.map((i) => `<div class="item"><span><b>${esc(i.code)}</b> · ${esc(i.role)} · <small class="muted">${esc(fmtTime(i.created_at))}</small></span>
+      <span class="row"><button class="btn small" data-cc="${esc(i.code)}" data-cr="${esc(i.role)}">Copy message</button><button class="btn small ghost" data-rv="${esc(i.code)}">Revoke</button></span></div>`).join('') || '<div class="item muted">No open invite codes.</div>'}</div>
+    <div class="row" style="margin-top:10px"><select id="ir" style="width:auto" aria-label="Role for the new invite">${roleOpts('agent')}</select><button class="btn" id="ic">Create invite code</button></div>
+
+    <h3 style="margin-top:18px">Recent calls</h3><div class="scroll"><table class="tbl"><thead><tr><th>When</th><th>From</th><th>Status</th><th>Wait (s)</th><th>Length (s)</th><th>Rating</th></tr></thead><tbody>${d.recent_calls.map((c) => `<tr><td>${esc(fmtTime(c.created_at))}</td><td>${esc(c.source || '')}</td><td>${esc(c.status)}</td><td>${val(c.wait_seconds)}</td><td>${val(c.duration_seconds)}</td><td>${c.rating ? '★'.repeat(c.rating) : ''}</td></tr>`).join('') || '<tr><td colspan="6">No calls yet.</td></tr>'}</tbody></table></div>
     <div class="danger"><b>Delete this business</b><p class="muted" style="margin:.3em 0">Removes its team links, calls, messages and invites for good. Recording and voice files stay in Supabase Storage until you delete them there. Type the link name <b>${esc(b.slug)}</b> to confirm.</p>
       <div class="row"><input id="dc" type="text" aria-label="Type the link name to confirm" class="grow"><button class="btn stop" id="ddel">Delete business</button></div></div></div>`;
-  $('#detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (scroll) $('#detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  fillFreeUsers('apfree');
+  const again = () => bizDetail(id, false);
   $('#close').onclick = () => { $('#detail').innerHTML = ''; };
-  $('#dsave').onclick = async () => { await api('admin_set_business', { p_id: id, p_plan: $('#dp').value, p_suspended: $('#ds').checked, p_note: $('#dn').value }); toast('Saved'); loadBiz(true); };
-  $$('[data-rm]').forEach((x) => (x.onclick = async () => { if (confirm('Remove this person from the business?')) { await api('admin_remove_member', { p_business: id, p_user: x.dataset.rm }); bizDetail(id); } }));
+  $('#dsave').onclick = async () => {
+    if ($('#dnm').value.trim() !== b.name) await api('admin_rename_business', { p_id: id, p_name: $('#dnm').value });
+    await api('admin_set_business', { p_id: id, p_plan: $('#dp').value, p_suspended: $('#ds').checked, p_note: $('#dn').value });
+    toast('Saved'); loadBiz(true); again();
+  };
+  $$('[data-role]').forEach((x) => (x.onchange = async () => {
+    const to = x.value;
+    if (to === 'owner' && !confirm('Make ' + x.dataset.email + ' the owner? The current owner becomes an admin.')) { x.value = x.dataset.was; return; }
+    try { await api('admin_set_member_role', { p_business: id, p_user: x.dataset.role, p_role: to }); toast('Role changed'); loadBiz(true); again(); } catch { x.value = x.dataset.was; }
+  }));
+  $$('[data-rm]').forEach((x) => (x.onclick = async () => { if (confirm('Remove this person from the business?')) { await api('admin_remove_member', { p_business: id, p_user: x.dataset.rm }); loadBiz(true); again(); } }));
+  $('#ap').onsubmit = async (e) => {
+    e.preventDefault();
+    const em = $('#ape').value.trim();
+    if (!/^\S+@\S+\.\S+$/.test(em)) { toast('Enter the email of an existing account'); return; }
+    await api('admin_assign_user', { p_email: em, p_business: id, p_role: $('#apr').value, p_name: $('#apn').value, p_move: $('#apm').checked });
+    toast('Added to the team'); loadBiz(true); again();
+  };
+  $('#ic').onclick = async () => { const c = await api('admin_create_invite', { p_business: id, p_role: $('#ir').value }); toast('Invite code ' + c + ' created'); again(); };
+  $$('[data-cc]').forEach((x) => (x.onclick = () => copy(inviteMsg(b.name, x.dataset.cc, x.dataset.cr))));
+  $$('[data-rv]').forEach((x) => (x.onclick = async () => { await api('admin_revoke_invite', { p_code: x.dataset.rv }); again(); }));
   $('#ddel').onclick = async () => { await api('admin_delete_business', { p_id: id, p_confirm_slug: $('#dc').value }); toast('Business deleted'); $('#detail').innerHTML = ''; loadBiz(true); };
 }
 
 // ---------------- Users ----------------
-let userRows = [], userSearch = '';
+let userRows = [], userSearch = '', userRole = '', userMore = false;
 async function users() {
   $('#panel').innerHTML = `<h2>Users</h2>
-    <div class="row"><input id="q" type="text" class="grow" placeholder="Search email, business or link" value="${esc(userSearch)}" aria-label="Search users"><button class="btn small" id="csv">Export CSV</button></div>
+    <div class="row"><input id="q" type="text" class="grow" placeholder="Search email, business or link" value="${esc(userSearch)}" aria-label="Search users">
+      <select id="rf" style="width:auto" aria-label="Filter by role"><option value="">All roles</option><option value="owner">Owners</option><option value="admin">Business admins</option><option value="agent">Agents</option><option value="platform">Platform admins</option><option value="none">No business</option></select><button class="btn small" id="csv">Export CSV</button></div>
     <div class="scroll" style="margin-top:14px"><table class="tbl"><thead><tr><th>Email</th><th>Business</th><th>Role</th><th>Joined</th><th>Last sign-in</th><th>Status</th><th></th></tr></thead><tbody id="rows"><tr><td colspan="7">Loading…</td></tr></tbody></table></div>
     <p><button class="btn small hidden" id="more">Load more</button></p>`;
   let t; $('#q').oninput = () => { clearTimeout(t); t = setTimeout(() => { userSearch = $('#q').value; loadUsers(true); }, 350); };
   $('#csv').onclick = () => csv('users.csv', userRows);
+  $('#rf').value = userRole; $('#rf').onchange = () => { userRole = $('#rf').value; drawUsers(); };
   $('#more').onclick = () => loadUsers(false);
   loadUsers(true);
 }
 async function loadUsers(reset) {
   if (reset) userRows = [];
   const rows = await api('admin_users', { p_search: userSearch, p_limit: 50, p_offset: userRows.length });
-  userRows = userRows.concat(rows);
-  $('#rows').innerHTML = userRows.map((u) => `<tr><td>${esc(u.email)}${u.is_admin ? ' <span class="pill warn">admin</span>' : ''}</td><td>${u.business_name ? esc(u.business_name) + '<br><small class="muted">/' + esc(u.slug) + '</small>' : '<span class="muted">none</span>'}</td><td>${esc(u.role || '')}</td>
+  userRows = userRows.concat(rows); userMore = rows.length >= 50;
+  drawUsers();
+}
+function drawUsers() {
+  const keep = (u) => !userRole || (userRole === 'platform' ? u.is_admin : userRole === 'none' ? !u.business_name : u.role === userRole);
+  const list = userRows.filter(keep);
+  $('#rows').innerHTML = list.map((u) => `<tr><td>${esc(u.email)}${u.is_admin ? ' <span class="pill warn">platform admin</span>' : ''}</td><td>${u.business_name ? esc(u.business_name) + '<br><small class="muted">/' + esc(u.slug) + '</small>' : '<span class="muted">none</span>'}</td><td>${u.role ? '<span class="pill ' + (u.role === 'owner' ? 'go' : '') + '">' + esc(u.role) + '</span>' : ''}</td>
     <td>${esc(fmtTime(u.created_at))}</td><td>${u.last_sign_in_at ? esc(fmtTime(u.last_sign_in_at)) : 'never'}</td>
     <td>${u.banned ? '<span class="pill stop">blocked</span>' : u.email_confirmed_at ? '<span class="pill go">ok</span>' : '<span class="pill">unconfirmed</span>'}</td>
-    <td>${u.is_admin ? '' : `<div class="row"><button class="btn small ghost" data-ban="${esc(u.user_id)}" data-to="${u.banned ? 0 : 1}">${u.banned ? 'Unblock' : 'Block'}</button><button class="btn small ghost" data-del="${esc(u.user_id)}" data-email="${esc(u.email)}">Delete</button></div>`}</td></tr>`).join('') || '<tr><td colspan="7">No users found.</td></tr>';
+    <td><div class="row"><button class="btn small" data-as="${esc(u.user_id)}">${u.business_name ? 'Move / role' : 'Assign'}</button>${u.is_admin ? '' : `<button class="btn small ghost" data-ban="${esc(u.user_id)}" data-to="${u.banned ? 0 : 1}">${u.banned ? 'Unblock' : 'Block'}</button><button class="btn small ghost" data-del="${esc(u.user_id)}" data-email="${esc(u.email)}">Delete</button>`}</div></td></tr>`).join('') || '<tr><td colspan="7">No users found' + (userRole ? ' with that filter. Try "Load more" or clear the filter' : '') + '.</td></tr>';
+  $$('[data-as]').forEach((b) => (b.onclick = () => assignDialog(userRows.find((u) => u.user_id === b.dataset.as))));
   $$('[data-ban]').forEach((b) => (b.onclick = async () => { await api('admin_set_user_ban', { p_user: b.dataset.ban, p_ban: b.dataset.to === '1' }); toast(b.dataset.to === '1' ? 'User blocked. They are signed out within about an hour.' : 'User unblocked'); loadUsers(true); }));
   $$('[data-del]').forEach((b) => (b.onclick = async () => {
     const e = prompt('Delete this account for good? Type the email address to confirm:\n' + b.dataset.email);
     if (e == null) return;
     await api('admin_delete_user', { p_user: b.dataset.del, p_confirm_email: e }); toast('User deleted'); loadUsers(true);
   }));
-  $('#more').classList.toggle('hidden', rows.length < 50);
+  $('#more').classList.toggle('hidden', !userMore);
+}
+
+// Pop-up form: put a user into a business with a role (or move them).
+async function assignDialog(u) {
+  const bl = await api('admin_businesses', { p_search: '', p_limit: 200, p_offset: 0 });
+  const old = $('#dlg'); if (old) old.remove();
+  const dlg = document.createElement('dialog'); dlg.id = 'dlg';
+  dlg.innerHTML = `<form id="af" novalidate><h3>Assign ${esc(u.email)}</h3>
+    ${u.business_name ? `<p class="muted">Now in <b>${esc(u.business_name)}</b> as ${esc(u.role)}.</p>` : '<p class="muted">Not in any business yet.</p>'}
+    ${bl.length ? `<label for="ab">Business</label><select id="ab">${bl.map((b) => `<option value="${esc(b.id)}" ${b.slug === u.slug ? 'selected' : ''}>${esc(b.name)} (/${esc(b.slug)})</option>`).join('')}</select>
+    <label for="ar">Role</label><select id="ar">${roleOpts(u.role || 'agent')}</select>
+    <label for="adn">Display name (optional)</label><input id="adn" type="text" maxlength="60" value="${esc(u.display_name || '')}">
+    <label class="check"><input type="checkbox" id="am" ${u.business_name ? 'checked' : ''}> Move them if they are in another business</label>` : '<p>No businesses exist yet. Onboard one first.</p>'}
+    <p class="err" id="aerr" role="alert"></p>
+    <div class="row">${bl.length ? '<button class="btn dark" id="ago">Save</button>' : ''}<button class="btn ghost" type="button" id="ac">Cancel</button></div></form>`;
+  document.body.appendChild(dlg);
+  dlg.addEventListener('close', () => dlg.remove());
+  $('#ac').onclick = () => dlg.close();
+  $('#af').onsubmit = async (e) => {
+    e.preventDefault();
+    if (!bl.length) return;
+    $('#ago').disabled = true; $('#aerr').textContent = '';
+    try {
+      await api('admin_assign_user', { p_email: u.email, p_business: $('#ab').value, p_role: $('#ar').value, p_name: $('#adn').value, p_move: $('#am').checked });
+      dlg.close(); toast('Saved'); loadUsers(true);
+    } catch (x) { $('#aerr').textContent = x.message || 'Could not save.'; $('#ago').disabled = false; }
+  };
+  dlg.showModal();
 }
 
 // ---------------- Waitlist ----------------

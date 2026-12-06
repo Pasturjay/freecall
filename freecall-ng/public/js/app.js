@@ -1,6 +1,7 @@
 // freecall.ng business app: sign in, take calls, history, messages, reports, team, settings.
 import { sb, configured, $, $$, esc, fmtDur, fmtTime, toast, store, unlockAudio, startRinger, stopRinger, pickAudioMime, extForMime, configMissingHTML } from './lib.js';
 import { CallPeer } from './rtc.js';
+import { renderAuth, isRecoveryLink } from './auth.js';
 
 const root = $('#root');
 let session = null, me = null, biz = null, tab = 'live', status = store.get('fc_status') || 'away';
@@ -11,47 +12,34 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
 addEventListener('pointerdown', unlockAudio, { once: true });
 
 // ---------------- Auth ----------------
+const authOpts = { redirectPath: '/app', onPasswordChanged: () => { toast('Password updated'); route(); } };
+let recovering = false;
+
 async function boot() {
   if (!configured) { root.innerHTML = '<div class="wrap panel">' + configMissingHTML() + '</div>'; return; }
+  recovering = isRecoveryLink();
+  // Listen first, so a password-reset link is never missed.
+  sb.auth.onAuthStateChange((ev, s) => {
+    const had = !!session; session = s;
+    if (ev === 'PASSWORD_RECOVERY') { recovering = true; renderAuth(root, authOpts, 'reset'); }
+    else if (ev === 'SIGNED_OUT') { me = null; biz = null; route(); }
+    else if (ev === 'SIGNED_IN' && !had && !recovering) route();
+  });
   const { data } = await sb.auth.getSession();
   session = data.session;
-  sb.auth.onAuthStateChange((ev, s) => { const had = !!session; session = s; if (ev === 'SIGNED_OUT' || (!had && s)) route(); });
+  if (recovering && session) return renderAuth(root, authOpts, 'reset');
   route();
 }
 
 async function route() {
-  if (!session) return showAuth();
+  recovering = false;
+  if (!session) return renderAuth(root, authOpts, 'in');
   const { data: m } = await sb.from('members').select('*').eq('user_id', session.user.id).maybeSingle();
   if (!m) return showOnboarding();
   me = m;
   const { data: b } = await sb.from('businesses').select('*').eq('id', m.business_id).single();
   biz = b;
   showApp();
-}
-
-function showAuth(mode = 'in') {
-  root.innerHTML = `
-  <div class="top"><div class="wrap"><a class="logo" href="/">freecall.ng</a></div></div><div class="stripe"></div>
-  <div class="wrap panel" style="max-width:420px">
-    <h1 style="font-size:2rem">${mode === 'in' ? 'Sign in' : 'Create your account'}</h1>
-    <form id="f" class="card" novalidate>
-      <label for="em">Email</label><input id="em" type="email" autocomplete="email" required>
-      <label for="pw">Password (at least 8 characters)</label><input id="pw" type="password" autocomplete="${mode === 'in' ? 'current-password' : 'new-password'}" minlength="8" required>
-      <p class="err" id="err" role="alert"></p>
-      <button class="btn dark" style="width:100%" id="go">${mode === 'in' ? 'Sign in' : 'Create account'}</button>
-    </form>
-    <p style="margin-top:14px"><button class="btn ghost small" id="sw">${mode === 'in' ? 'New here? Create an account' : 'Have an account? Sign in'}</button></p>
-  </div>`;
-  $('#sw').onclick = () => showAuth(mode === 'in' ? 'up' : 'in');
-  $('#f').onsubmit = async (e) => {
-    e.preventDefault();
-    const email = $('#em').value.trim(), password = $('#pw').value;
-    if (!email || password.length < 8) { $('#err').textContent = 'Enter your email and a password of at least 8 characters.'; return; }
-    $('#go').disabled = true; $('#err').textContent = '';
-    const res = mode === 'in' ? await sb.auth.signInWithPassword({ email, password }) : await sb.auth.signUp({ email, password });
-    if (res.error) { $('#err').textContent = res.error.message; $('#go').disabled = false; return; }
-    if (mode === 'up' && !res.data.session) { $('#f').innerHTML = '<p>Check your email and click the confirmation link, then sign in.</p>'; }
-  };
 }
 
 function showOnboarding() {
@@ -98,6 +86,7 @@ async function signOut() { await sb.auth.signOut(); location.href = '/app'; }
 const TABS = () => [
   ['live', 'Live'], ['history', 'History'], ['messages', 'Messages' + (newMsgCount ? ' (' + newMsgCount + ')' : '')],
   ...(isManager() ? [['reports', 'Reports'], ['team', 'Team'], ['share', 'Share and settings']] : []),
+  ['account', 'Account'],
 ];
 
 let started = false;
@@ -107,15 +96,17 @@ function showApp() {
     <span class="logo" style="color:var(--danfo)">${esc(biz.name)}</span>
     <span class="row"><label for="st" class="sr">Your status</label>
       <select id="st"><option value="available">Available</option><option value="away">Away</option></select>
+      <a class="btn small ghost hidden" style="color:var(--danfo);border-color:var(--danfo)" id="adminLink" href="/admin">Admin</a>
       <button class="btn small ghost" style="color:var(--danfo);border-color:var(--danfo)" id="out">Sign out</button></span>
   </div></div><div class="stripe"></div>
+  <div class="wrap" id="banners"></div>
   <div class="wrap" id="activeBox"></div>
   <nav class="tabs" role="tablist" id="tabs"></nav>
   <div class="wrap"><div class="panel" id="panel"></div></div>`;
   $('#st').value = status;
   $('#st').onchange = () => setStatus($('#st').value);
   $('#out').onclick = signOut;
-  drawTabs(); openTab(tab);
+  drawTabs(); openTab(tab); loadBanners();
   if (!started) {
     started = true;
     startRealtime();
@@ -131,7 +122,7 @@ function drawTabs() {
 }
 function openTab(k) {
   tab = k; drawTabs();
-  ({ live: renderLive, history: renderHistory, messages: renderMessages, reports: renderReports, team: renderTeam, share: renderShare }[k] || renderLive)();
+  ({ live: renderLive, history: renderHistory, messages: renderMessages, reports: renderReports, team: renderTeam, share: renderShare, account: renderAccount }[k] || renderLive)();
 }
 
 async function keepAwake() {
@@ -413,6 +404,49 @@ async function renderShare() {
     if (error) { $('#serr').textContent = error.message; return; }
     biz = data; toast('Settings saved');
   };
+}
+
+// ---------------- Banners (platform announcement, suspension, admin link) ----------------
+async function loadBanners() {
+  const out = [];
+  if (biz.suspended) out.push('<div class="card" style="margin-top:12px;border-color:var(--stop)"><b>This call line is suspended.</b> Customers cannot call you right now. Please contact freecall.ng support.</div>');
+  const [{ data: st }, { data: isAdmin }] = await Promise.all([sb.rpc('public_settings'), sb.rpc('is_platform_admin')]);
+  if (st && st.announcement) out.push('<div class="card" style="margin-top:12px;background:var(--danfo)">' + esc(st.announcement) + '</div>');
+  const b = $('#banners'); if (b) b.innerHTML = out.join('');
+  if (isAdmin && $('#adminLink')) $('#adminLink').classList.remove('hidden');
+}
+
+// ---------------- Account ----------------
+function renderAccount() {
+  $('#panel').innerHTML = `
+    <h2>Your account</h2>
+    <form id="pf" class="card">
+      <label for="an">Your name (shown to callers and teammates)</label><input id="an" type="text" maxlength="60" value="${esc(me.display_name)}">
+      <label for="ae">Email</label><input id="ae" type="email" value="${esc(session.user.email || '')}" disabled>
+      <p class="muted" style="margin:.5em 0 0">Role: ${esc(me.role)} · Business: ${esc(biz.name)}</p>
+      <p class="err" id="pe" role="alert"></p><button class="btn dark">Save name</button></form>
+    <h2 style="margin-top:24px">Change password</h2>
+    <form id="pw" class="card">
+      <label for="np">New password (at least 8 characters)</label><input id="np" type="password" autocomplete="new-password" minlength="8">
+      <label for="np2">Repeat new password</label><input id="np2" type="password" autocomplete="new-password" minlength="8">
+      <p class="err" id="we" role="alert"></p><button class="btn dark">Update password</button></form>
+    <p style="margin-top:24px"><button class="btn stop" id="so">Sign out on this device</button></p>`;
+  $('#pf').onsubmit = async (e) => {
+    e.preventDefault();
+    const { error } = await sb.rpc('update_profile', { p_name: $('#an').value });
+    if (error) { $('#pe').textContent = error.message; return; }
+    me.display_name = $('#an').value.trim(); trackPresence(); toast('Name saved');
+  };
+  $('#pw').onsubmit = async (e) => {
+    e.preventDefault();
+    const a = $('#np').value;
+    if (a.length < 8) { $('#we').textContent = 'Password must be at least 8 characters.'; return; }
+    if (a !== $('#np2').value) { $('#we').textContent = 'The two passwords do not match.'; return; }
+    const { error } = await sb.auth.updateUser({ password: a });
+    if (error) { $('#we').textContent = error.message; return; }
+    $('#np').value = ''; $('#np2').value = ''; $('#we').textContent = ''; toast('Password updated');
+  };
+  $('#so').onclick = signOut;
 }
 
 boot();

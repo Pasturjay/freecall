@@ -33,6 +33,7 @@ async function init() {
   const { data, error } = await sb.rpc('public_business', { p_slug: slug });
   if (error || !data) { return render('<h1>Line not found</h1><p>This call link does not exist. Check the spelling and try again.</p>'); }
   biz = data;
+  if (biz.suspended) { return render('<h1>' + esc(biz.name) + '</h1><p>This call line is temporarily unavailable. Please try again later.</p>'); }
   document.title = 'Call ' + biz.name + ' free';
   // Listen for which agents are online (presence only, we do not announce ourselves).
   presenceCh = sb.channel('agents-' + biz.id, { config: { presence: { key: 'visitor-' + clientKey().slice(0, 8) } } });
