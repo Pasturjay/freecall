@@ -135,7 +135,7 @@ begin
   if exists (select 1 from public.members where user_id = auth.uid()) then
     raise exception 'You already belong to a business.';
   end if;
-  if slug_clean in ('app','api','call','login','admin','www','help','status','privacy','terms','widget','config','index','static','assets','support','billing','pricing','blog','docs') then
+  if slug_clean in ('app','api','call','login','admin','www','help','status','privacy','terms','about','contact','security','acceptable-use','widget','config','index','static','assets','support','billing','pricing','blog','docs') then
     raise exception 'That link name is reserved. Please choose another.';
   end if;
   if slug_clean !~ '^[a-z0-9][a-z0-9-]{2,39}$' then
@@ -457,7 +457,7 @@ begin
   if exists (select 1 from public.members where user_id = auth.uid()) then
     raise exception 'You already belong to a business.';
   end if;
-  if slug_clean in ('app','api','call','login','admin','www','help','status','privacy','terms','widget','config','index','static','assets','support','billing','pricing','blog','docs') then
+  if slug_clean in ('app','api','call','login','admin','www','help','status','privacy','terms','about','contact','security','acceptable-use','widget','config','index','static','assets','support','billing','pricing','blog','docs') then
     raise exception 'That link name is reserved. Please choose another.';
   end if;
   if slug_clean !~ '^[a-z0-9][a-z0-9-]{2,39}$' then
@@ -813,7 +813,7 @@ declare
 begin
   perform public.require_admin();
   if char_length(trim(coalesce(p_name, ''))) < 2 then raise exception 'Enter the business name.'; end if;
-  if slug_clean in ('app','api','call','login','admin','www','help','status','privacy','terms','widget','config','index','static','assets','support','billing','pricing','blog','docs','sw','manifest','favicon','robots') then
+  if slug_clean in ('app','api','call','login','admin','www','help','status','privacy','terms','about','contact','security','acceptable-use','widget','config','index','static','assets','support','billing','pricing','blog','docs','sw','manifest','favicon','robots') then
     raise exception 'That link name is reserved. Please choose another.';
   end if;
   if slug_clean !~ '^[a-z0-9][a-z0-9-]{2,39}$' then raise exception 'Link name must be 3 to 40 letters, numbers or dashes.'; end if;

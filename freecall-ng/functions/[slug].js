@@ -2,6 +2,7 @@
 const RESERVED = new Set([
   'app', 'index', 'call', 'login', 'api', 'privacy', 'terms', 'admin', 'widget', 'config',
   'sw', 'manifest', 'favicon', 'robots', '404', 'help', 'status', 'static', 'assets',
+  'about', 'contact', 'security', 'acceptable-use', 'sitemap',
 ]);
 
 export async function onRequest({ request, env, params, next }) {

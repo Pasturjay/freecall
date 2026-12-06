@@ -131,7 +131,7 @@ begin
   if exists (select 1 from public.members where user_id = auth.uid()) then
     raise exception 'You already belong to a business.';
   end if;
-  if slug_clean in ('app','api','call','login','admin','www','help','status','privacy','terms','widget','config','index','static','assets','support','billing','pricing','blog','docs') then
+  if slug_clean in ('app','api','call','login','admin','www','help','status','privacy','terms','about','contact','security','acceptable-use','widget','config','index','static','assets','support','billing','pricing','blog','docs') then
     raise exception 'That link name is reserved. Please choose another.';
   end if;
   if slug_clean !~ '^[a-z0-9][a-z0-9-]{2,39}$' then
