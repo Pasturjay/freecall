@@ -88,14 +88,14 @@ export function configMissingHTML() {
   return '<div class="card"><h2>Setup needed</h2><p>Open <code>public/config.js</code> and paste your Supabase project URL and anon key, then deploy again. The README explains each step.</p></div>';
 }
 
-// ---- Call audio: robust playback ----
-// Phones (iPhones especially) only allow sound that was started by a tap. primeAudio() is called inside the tap
-// that starts or answers a call, so the voice from the other side can play later.
+// ---- Call audio ----
+// Phones (iPhones especially) only allow sound that a tap started. primeAudio() runs inside the tap that starts or
+// answers a call. It deliberately does NOT create a WebAudio AudioContext: on some phones that silences or ducks
+// the call audio, which is one way a caller ends up unable to hear the agent.
 const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
-let fallbackSrc = null, lastStream = null;
+let lastStream = null;
 export function primeAudio() {
   try {
-    unlockAudio();
     const a = document.getElementById('remote'); if (!a) return;
     a.muted = false; a.volume = 1; a.setAttribute('playsinline', '');
     a.src = SILENT_WAV;
@@ -110,26 +110,64 @@ function showSnd() {
   b.onclick = () => retryPlay(); document.body.appendChild(b);
 }
 export function retryPlay() {
-  unlockAudio();
   const a = document.getElementById('remote'); if (!a || !lastStream) return;
   a.muted = false; a.volume = 1;
+  if (a.srcObject !== lastStream) a.srcObject = lastStream;
   const p = a.play();
-  if (p && p.then) p.then(() => { try { fallbackSrc && fallbackSrc.disconnect(); fallbackSrc = null; } catch { /* ignore */ } hideSnd(); }).catch(() => {});
+  if (p && p.then) p.then(hideSnd).catch(showSnd);
 }
 export async function playRemote(stream) {
-  const a = document.getElementById('remote'); if (!a) return;
+  const a = document.getElementById('remote'); if (!a) return false;
   lastStream = stream;
   try { a.pause(); a.removeAttribute('src'); } catch { /* ignore */ }
   a.srcObject = stream; a.muted = false; a.volume = 1;
-  try { await a.play(); hideSnd(); return true; } catch { /* blocked: use Web Audio and ask for one tap */ }
-  try {
-    unlockAudio();
-    if (ac) { try { fallbackSrc && fallbackSrc.disconnect(); } catch { /* ignore */ } fallbackSrc = ac.createMediaStreamSource(stream); fallbackSrc.connect(ac.destination); }
-  } catch { /* ignore */ }
+  try { await a.play(); hideSnd(); return true; } catch { /* blocked: ask for one tap */ }
   showSnd();
   document.addEventListener('pointerdown', retryPlay, { once: true });
   return false;
 }
+// Put the voice through the loudspeaker on browsers that let you choose (not iPhones).
+export async function useSpeaker() {
+  const a = document.getElementById('remote');
+  try { if (a && a.setSinkId) await a.setSinkId('default'); } catch { /* ignore */ }
+}
+
+// ---- Microphones, screenshots, screen sharing ----
+export async function listMics() {
+  try { return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput'); } catch { return []; }
+}
+export async function micStream(deviceId) {
+  const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  if (deviceId) audio.deviceId = { exact: deviceId };
+  return navigator.mediaDevices.getUserMedia({ audio, video: false });
+}
+export const canShareScreen = () => !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) && !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+// Shrinks a photo or screenshot so it travels fast over a weak connection.
+export async function shrinkImage(file, max = 1280, q = 0.72) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Could not read that picture.'))), 'image/jpeg', q));
+}
+
+// ---- AI helper (agent side). Only text the agent typed is sent; never audio, screens or recordings. ----
+const redact = (t) => String(t || '').replace(/\b\d{8,}\b/g, '[number]').replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]');
+let aiOn = null;
+export async function aiEnabled() {
+  if (aiOn !== null) return aiOn;
+  try { const r = await fetch('/api/ai', { cache: 'no-store' }); aiOn = r.ok ? !!(await r.json()).enabled : false; } catch { aiOn = false; }
+  return aiOn;
+}
+export async function aiCall(mode, payload) {
+  const { data } = await sb.auth.getSession();
+  const clean = {}; for (const [k, v] of Object.entries(payload)) clean[k] = typeof v === 'string' ? redact(v) : Array.isArray(v) ? v.map(redact) : v;
+  const r = await fetch('/api/ai', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session ? data.session.access_token : '') }, body: JSON.stringify({ mode, ...clean }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'The AI helper is not available right now.');
+  return j;
+}
+
 export function levelMeter(stream, onLevel) {
   try {
     const ac = new (window.AudioContext || window.webkitAudioContext)();

@@ -305,3 +305,49 @@ The public site is operated by **Fecund Integrated Technology Limited**. Pages: 
 Before launch, search the `public` folder for `[` square brackets and fill in: `[CAC RC NUMBER]`, `[REGISTERED OFFICE ADDRESS]` and the default retention period in the privacy notice. Have a Nigerian lawyer review `privacy.html`, `terms.html` and `acceptable-use.html`.
 
 New page names are reserved so businesses cannot take them as link names. After pulling this update, run `supabase/freecall-supabase-setup.sql` again in the Supabase SQL Editor (it is safe to re-run) so the database reserves them too.
+
+## Guided support, screen view and AI (migration 008)
+
+Run `supabase/008_assist_records.sql` after 007. Then, in Cloudflare Pages (Settings, Variables and Secrets):
+
+- **TURN relay (recommended).** Add `TURN_KEY_ID` and `TURN_KEY_API_TOKEN` from Cloudflare (Realtime, TURN). Without them, callers on some mobile networks cannot connect or may have no sound. Admin, Settings shows a live check.
+- **AI helper (optional).** Add `ANTHROPIC_API_KEY` (optionally `AI_MODEL`), or add a Workers AI binding named `AI`. Also add `SUPABASE_URL` and `SUPABASE_ANON_KEY` so only signed-in team members can use it. Without these the AI buttons are simply hidden.
+- Test the relay: add `?relay=1` to the caller link and the agent app link. If sound works both ways, TURN is working.
+
+Screen view is view only. The caller sends video; the agent can only watch. Phone browsers cannot share a screen, so phone callers send a screenshot or photo instead. Nothing from the screen is recorded.
+
+## Security (migration 009)
+
+Run `supabase/009_security.sql` after 008. It adds a tamper-evident, hash-chained security log, rate limits tied to the caller's network address, a blocklist, optional two-step sign-in for admins, and size limits on public inputs. Open **Admin, Security** to watch where attacks come from.
+
+**Cloudflare Pages variables** (Settings, Variables and Secrets). The site works without them, but threat logging and blocking stay off:
+- `SUPABASE_URL`, `SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY` (a secret. It must live only here. Never in `config.js`, never in git.)
+- Optional `CSP_MODE=report` switches the content policy to report-only if you ever need to debug a blocked resource.
+
+**Cloudflare dashboard** (these protect the whole site and cost nothing on the free plan):
+1. Security, WAF, Rate limiting rule: path `/api/ice`, 20 requests per 10 seconds per IP, action Block for 10 minutes. (Protects your TURN credits.)
+2. Security, WAF, Custom rule: `(http.request.uri.path contains "/admin" and ip.geoip.country ne "NG")` then Managed Challenge. Add your other countries.
+3. Security, Settings: Bot Fight Mode on, Security Level Medium or higher, Browser Integrity Check on.
+4. SSL/TLS: Full (strict), Always Use HTTPS, Minimum TLS 1.2, enable DNSSEC.
+5. Turn on Cloudflare Turnstile if you see sign-up spam, and enable it in Supabase (Authentication, Attack Protection).
+
+**Supabase dashboard**:
+1. Authentication, Multi-Factor: TOTP enabled. Then in Admin, Security, set up your authenticator and press "Require two-step for admins".
+2. Authentication, Providers, Email: confirm email on, minimum password length 12 or more, leaked-password protection on (Pro plan).
+3. Authentication, URL Configuration: set Site URL to your domain and list only your real redirect URLs.
+4. Authentication, Attack Protection: CAPTCHA on, and keep the default rate limits.
+5. Project Settings, API: if the service_role key was ever shown anywhere public, rotate it. Turn on backups (point-in-time recovery on a paid plan).
+6. Database, Network Restrictions (paid plans): allow only the addresses you need for direct database access.
+
+**Change the admin passwords now.** An old password may have been shared in chat or email. In the Supabase SQL Editor, using your own long password:
+
+```sql
+update auth.users set encrypted_password = extensions.crypt('PUT-A-LONG-NEW-PASSWORD-HERE', extensions.gen_salt('bf'))
+where email in ('fecundintegrated@gmail.com', 'fecundcollection@gmail.com');
+delete from auth.sessions where user_id in (select id from auth.users where email in ('fecundintegrated@gmail.com', 'fecundcollection@gmail.com'));
+```
+
+Do not save that statement with the password in it.
+
+**What the log proves.** Each security entry stores a SHA-256 hash of the one before it. Rows cannot be changed or deleted through the app. Someone with full database owner access could still edit rows, but the chain would then fail the "Verify now" check, and the saved fingerprint from Admin, Security would no longer match. This is tamper evidence, not a blockchain.

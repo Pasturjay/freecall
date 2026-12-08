@@ -6,7 +6,8 @@ const headers = { 'content-type': 'application/json', 'cache-control': 'no-store
 
 export async function onRequestGet({ request, env }) {
   const origin = request.headers.get('origin');
-  if (origin && new URL(origin).host !== new URL(request.url).host) {
+  // Refuse requests that come from another website. This stops other sites from using your TURN credits.
+  if ((origin && new URL(origin).host !== new URL(request.url).host) || request.headers.get('sec-fetch-site') === 'cross-site') {
     return new Response(JSON.stringify({ error: 'forbidden' }), { status: 403, headers });
   }
   if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) {
@@ -18,7 +19,7 @@ export async function onRequestGet({ request, env }) {
       {
         method: 'POST',
         headers: { Authorization: `Bearer ${env.TURN_KEY_API_TOKEN}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ttl: 7200 }),
+        body: JSON.stringify({ ttl: 3600 }),
       }
     );
     if (!r.ok) throw new Error('turn api ' + r.status);

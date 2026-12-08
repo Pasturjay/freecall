@@ -209,3 +209,6 @@ begin
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;
 end $$;
+
+-- Make the API pick up the new functions straight away.
+notify pgrst, 'reload schema';

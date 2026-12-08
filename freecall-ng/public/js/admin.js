@@ -2,11 +2,13 @@
 import { sb, configured, $, $$, esc, fmtTime, fmtDur, toast, configMissingHTML, initNav } from './lib.js';
 import { renderAuth, isRecoveryLink } from './auth.js';
 import { requestMsg, loiLetter, mou } from './templates.js';
+import { report } from './sec.js';
+import { mfaGate, securityTab, stopSecurity } from './security.js';
 
 const root = $('#root');
 let session = null, tab = 'overview', plans = [], openAfter = null, liveTimer = null, fullTimer = null;
 const authOpts = { redirectPath: '/admin', allowSignup: false, signInTitle: 'Admin sign in', brand: 'freecall.ng admin', note: 'Platform admins only.', onPasswordChanged: () => route() };
-const TABS = [['overview', 'Overview'], ['businesses', 'Businesses'], ['traction', 'Traction report'], ['users', 'Users'], ['waitlist', 'Waitlist'], ['plans', 'Plans'], ['settings', 'Settings'], ['admins', 'Admins'], ['log', 'Activity log']];
+const TABS = [['overview', 'Overview'], ['security', 'Security'], ['businesses', 'Businesses'], ['traction', 'Traction report'], ['users', 'Users'], ['waitlist', 'Waitlist'], ['plans', 'Plans'], ['settings', 'Settings'], ['admins', 'Admins'], ['log', 'Activity log']];
 
 async function api(name, args) {
   const { data, error } = await sb.rpc(name, args || {});
@@ -27,7 +29,7 @@ function csv(name, rows) {
 const slugify = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 async function copy(t) { try { await navigator.clipboard.writeText(t); toast('Copied'); } catch { prompt('Copy this:', t); } }
 const STAGES = [['prospect', 'Prospect'], ['contacted', 'Contacted'], ['pilot', 'Pilot running'], ['loi_requested', 'LOI requested'], ['loi_received', 'LOI received'], ['declined', 'Declined']];
-const TYPES = [['ngo', 'NGO'], ['sme', 'Business (SME)'], ['faith', 'Faith-based'], ['school', 'School'], ['clinic', 'Clinic'], ['government', 'Government'], ['other', 'Other']];
+const TYPES = [['ngo', 'NGO'], ['sme', 'Business (SME)'], ['fintech', 'Fintech or bank'], ['ecommerce', 'E-commerce'], ['faith', 'Faith-based'], ['school', 'School'], ['clinic', 'Clinic'], ['government', 'Government'], ['other', 'Other']];
 const stageName = (k) => (STAGES.find((x) => x[0] === k) || [0, k || ''])[1];
 const typeName = (k) => (TYPES.find((x) => x[0] === k) || [0, k ? k : 'Not set'])[1];
 const stageOpts = (sel) => STAGES.map(([k, l]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${l}</option>`).join('');
@@ -61,7 +63,9 @@ async function boot() {
 async function route() {
   if (!session) return renderAuth(root, authOpts, 'in');
   const { data: ok } = await sb.rpc('is_platform_admin');
-  if (!ok) return denied();
+  if (!ok) { report('admin.denied', { where: 'admin' }); return denied(); }
+  if (!(await mfaGate(root, route))) return; // asks for the authenticator code when needed
+  if (!sessionStorage.getItem('fc_rep_' + session.user.id)) { sessionStorage.setItem('fc_rep_' + session.user.id, '1'); report('admin.login', { where: 'admin' }); }
   plans = await api('admin_plans');
   shell(); open(tab);
 }
@@ -86,14 +90,16 @@ function shell() {
   initNav(root);
 }
 function open(k) {
-  tab = k; clearInterval(liveTimer); clearInterval(fullTimer);
+  tab = k; clearInterval(liveTimer); clearInterval(fullTimer); stopSecurity();
   $('#tabs').innerHTML = TABS.map(([id, l]) => `<button role="tab" data-k="${id}" aria-selected="${id === k}">${l}</button>`).join('');
   $$('#tabs button').forEach((b) => (b.onclick = () => open(b.dataset.k)));
-  ({ overview, businesses, traction, users, waitlist, plans: plansTab, settings, admins, log }[k])();
+  ({ security: () => securityTab($('#panel'), () => tab === 'security'), overview, businesses, traction, users, waitlist, plans: plansTab, settings, admins, log }[k])();
   if (openAfter) { const f = openAfter; openAfter = null; f(); }
 }
 
 // ---------------- Overview ----------------
+const NOASSIST = { records: 0, resolved: 0, follow_up: 0, escalated: 0, unresolved: 0, screen_assisted: 0, ai_assisted: 0, with_media: 0, relayed: 0, direct: 0, one_way: 0, sound_blocked: 0, mic_silent: 0, no_turn: 0, by_category: [], recent_trouble: [] };
+const assistSummary = (p) => sb.rpc('admin_assist_summary', p).then((r) => (r.error || !r.data ? NOASSIST : r.data));
 const ago = (iso) => { const s = Math.max(0, (Date.now() - new Date(iso)) / 1000); return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + 'm ago' : s < 86400 ? Math.floor(s / 3600) + 'h ago' : Math.floor(s / 86400) + 'd ago'; };
 const ICON = { call: '📞', message: '✉️', business: '🏢', waitlist: '⏳' };
 function countUp(el) {
@@ -107,7 +113,7 @@ const kpi = (n, l, sfx = '') => `<div class="kpi"><b><span data-n="${Number(n) |
 
 async function overview() {
   $('#panel').innerHTML = '<p class="muted">Loading…</p>';
-  const [o, wl, lv, pl] = await Promise.all([api('admin_overview'), api('admin_waitlist', { p_limit: 1 }), api('admin_live'), api('admin_pipeline')]);
+  const [o, wl, lv, pl, cq] = await Promise.all([api('admin_overview'), api('admin_waitlist', { p_limit: 1 }), api('admin_live'), api('admin_pipeline'), assistSummary({ p_from: new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10), p_to: null, p_org_type: '' })]);
   const rate = o.calls_30d ? Math.round((o.answered_30d / o.calls_30d) * 100) : 0;
   const max = Math.max(1, ...o.daily.map((d) => d.calls));
   const hello = new Date().toLocaleTimeString([], { timeZone: 'Africa/Lagos', hour: 'numeric' });
@@ -126,6 +132,11 @@ async function overview() {
         <div class="chips" style="margin-top:14px">${STAGES.map(([k, l]) => `<button class="chip" data-stage="${k}">${l} <b>${pl.stages[k] || 0}</b></button>`).join('')}</div></div>
       <div class="glass"><h3>Follow-ups due</h3>${pl.due.length ? pl.due.map((x) => `<div class="livecall ${dueDay(x.next_follow_up) ? 'w' : ''}"><span><b>${esc(x.name)}</b><br><small class="muted">${esc(stageName(x.stage))} · ${dueDay(x.next_follow_up) ? 'overdue since ' : 'due '}${esc(x.next_follow_up)}</small></span><button class="btn small" data-fu="${esc(x.id)}">Open</button></div>`).join('') : '<p class="muted" style="margin:0">Nothing due in the next 3 days. Set a follow-up date on an organisation and it shows here.</p>'}</div>
     </div>
+    <div class="glass" style="margin-bottom:16px"><h3>Call quality and guided support (30 days)</h3>
+      ${cq.with_media ? `<div class="kpis" style="margin:0">${kpi(cq.records, 'call records')}${kpi(cq.relayed, 'via relay (TURN)')}${kpi(cq.direct, 'direct connections')}<div class="kpi ${cq.one_way ? 'warnbox' : ''}"><b><span data-n="${cq.one_way}">0</span></b>calls with one-way sound</div>${kpi(cq.sound_blocked, 'phones blocked sound')}${kpi(cq.screen_assisted, 'screen or screenshot assisted')}</div>
+      ${cq.no_turn ? `<p class="muted" style="margin:10px 0 0">${cq.no_turn} call${cq.no_turn === 1 ? '' : 's'} ran without a relay server. Set up Cloudflare TURN to help callers on mobile networks connect.</p>` : ''}
+      ${cq.recent_trouble.length ? `<div class="lb" style="margin-top:10px">${cq.recent_trouble.map((t) => `<div><span><b>${esc(t.business)}</b> · ${esc(ago(t.created_at))}</span><em>${[t.they_cannot_hear && 'caller could not hear agent', t.we_cannot_hear && 'agent could not hear caller', t.sound_blocked && 'sound blocked', t.mic_silent && 'silent microphone'].filter(Boolean).join(', ')} · ${esc(t.conn || 'unknown')}</em></div>`).join('')}</div>` : '<p class="muted" style="margin:10px 0 0">No one-way sound detected. Every call is checked while it runs.</p>'}`
+      : '<p class="muted" style="margin:0">Appears after the first guided call ends. Each call records how it connected and whether both sides could hear.</p>'}</div>
     <div class="kpis">${kpi(o.businesses, 'businesses')}${kpi(o.users, 'user accounts')}${kpi(o.active_businesses_30d, 'active in 30 days')}${kpi(o.new_businesses_7d, 'new this week')}${kpi(o.calls_7d, 'calls (7 days)')}${kpi(o.calls_30d, 'calls (30 days)')}${kpi(o.suspended, 'suspended')}${kpi(wl.total, 'on the waitlist')}</div>
     ${o.roles ? `<div class="kpis">${kpi(o.roles.platform_admins, 'platform admins')}${kpi(o.roles.owners, 'business owners')}${kpi(o.roles.admins, 'business admins')}${kpi(o.roles.agents, 'agents')}${kpi(o.roles.unassigned, 'users with no business')}${kpi(o.roles.open_invites, 'open invite codes')}</div>` : ''}
     <p><button class="btn dark" id="goOnboard">Onboard a new business</button> <button class="btn" id="goUsers">Manage users and roles</button></p>
@@ -189,7 +200,7 @@ async function businesses() {
 }
 
 // Create a business for a client and hand over the owner code or confirm the owner.
-const guessType = (t) => { t = String(t || '').toLowerCase(); return /ngo|non-?gov|charity|foundation|nonprofit|non-profit/.test(t) ? 'ngo' : /church|mosque|faith|ministry/.test(t) ? 'faith' : /school|college|universit/.test(t) ? 'school' : /clinic|hospital|health|pharm/.test(t) ? 'clinic' : t ? 'sme' : ''; };
+const guessType = (t) => { t = String(t || '').toLowerCase(); return /ngo|non-?gov|charity|foundation|nonprofit|non-profit/.test(t) ? 'ngo' : /bank|fintech|payment|microfinance|lending|wallet/.test(t) ? 'fintech' : /shop|store|e-?commerce|retail|market/.test(t) ? 'ecommerce' : /church|mosque|faith|ministry/.test(t) ? 'faith' : /school|college|universit/.test(t) ? 'school' : /clinic|hospital|health|pharm/.test(t) ? 'clinic' : t ? 'sme' : ''; };
 function onboard(pre) {
   const wl = pre && pre.wl ? pre.wl : null, c = wl ? String(wl.contact || '') : '';
   $('#detail').innerHTML = `<div class="detail"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Onboard a business</h3><button class="btn small ghost" id="close">Close</button></div>
@@ -367,6 +378,19 @@ async function bizDetail(id, scroll = true) {
   $('#ddel').onclick = async () => { await api('admin_delete_business', { p_id: id, p_confirm_slug: $('#dc').value }); toast('Business deleted'); $('#detail').innerHTML = ''; loadBiz(true); };
 }
 
+// ---------------- Call setup check ----------------
+async function sysCheck() {
+  const box = $('#syscheck'); if (!box) return;
+  const j = async (u) => { try { const r = await fetch(u, { cache: 'no-store' }); return r.ok ? await r.json() : null; } catch { return null; } };
+  const [ice, ai] = await Promise.all([j('/api/ice'), j('/api/ai')]);
+  const hasTurn = !!(ice && ice.relay);
+  const row = (ok, title, good, bad) => `<div class="as-line ${ok ? 'ok' : 'bad'}"><b>${title}</b> · ${ok ? good : bad}</div>`;
+  box.innerHTML = `<h3>Call setup check</h3>
+    ${row(hasTurn, 'Relay server (TURN)', 'Cloudflare TURN is working. Callers on strict mobile networks can connect.', 'Not set up. Calls may fail or have no sound for people on some mobile networks. Add TURN_KEY_ID and TURN_KEY_API_TOKEN in Cloudflare Pages (Settings, Variables and Secrets), then redeploy.')}
+    ${row(!!(ai && ai.enabled), 'AI helper', ai && ai.enabled ? 'On (' + esc(ai.provider) + '). Agents can draft steps and summaries.' : 'Off', 'Optional. To switch it on, add ANTHROPIC_API_KEY (or a Workers AI binding named AI), plus SUPABASE_URL and SUPABASE_ANON_KEY, in Cloudflare Pages and redeploy.')}
+    <p class="muted" style="margin:10px 0 0">To test the relay yourself, add <b>?relay=1</b> to a call link, for example <b>/yourbusiness?relay=1</b>, on both the caller and agent side. If the call still has sound both ways, the relay works.</p>`;
+}
+
 // ---------------- Traction report (for funders) ----------------
 let trPeriod = '90', trType = '', trData = null;
 const periodFrom = (p) => { if (p === 'all') return null; if (p === 'year') return new Date().getFullYear() + '-01-01'; const d = new Date(); d.setDate(d.getDate() - Number(p)); return d.toISOString().slice(0, 10); };
@@ -384,7 +408,7 @@ async function traction() {
   loadTraction();
 }
 async function loadTraction() {
-  const t = await api('admin_traction', { p_from: periodFrom(trPeriod), p_to: null, p_org_type: trType });
+  const [t, as] = await Promise.all([api('admin_traction', { p_from: periodFrom(trPeriod), p_to: null, p_org_type: trType }), assistSummary({ p_from: periodFrom(trPeriod), p_to: null, p_org_type: trType })]);
   trData = t;
   const rate = t.calls ? Math.round((t.answered / t.calls) * 100) : 0, mmax = Math.max(1, ...t.monthly.map((m) => m.calls));
   const cap = (x) => (x ? x[0].toUpperCase() + x.slice(1) : x);
@@ -393,6 +417,8 @@ async function loadTraction() {
     <div class="kpis" style="margin-top:14px">${kpi(t.orgs, 'organisations on the platform')}${kpi(t.orgs_active, 'using it in this period')}${kpi(t.ngos, 'NGOs')}${kpi(t.loi_received, 'letters of intent received')}
       ${kpi(t.calls, 'calls made')}${kpi(t.answered, 'calls answered')}${kpi(rate, 'answer rate', '%')}${kpi(t.minutes, 'minutes of conversation')}
       ${kpi(Number(t.voicemails) + Number(t.callbacks), 'voicemails and callback requests')}<div class="kpi"><b>${t.avg_rating ?? '–'}</b>average rating${t.ratings ? ' (' + t.ratings + ' ratings)' : ''}</div></div>
+    ${as.records ? `<h3>Guided support</h3><div class="kpis">${kpi(as.records, 'calls with a record')}${kpi(as.resolved, 'resolved on the call')}${kpi(as.records ? Math.round((as.resolved / as.records) * 100) : 0, 'resolved rate', '%')}${kpi(as.screen_assisted, 'solved with screen or screenshot view')}${kpi(as.escalated, 'escalated')}${kpi(as.follow_up, 'need follow-up')}</div>
+      ${as.by_category.length ? `<div class="lb" style="margin-bottom:14px">${as.by_category.map((c) => `<div><span><b>${esc(c.category)}</b></span><em>${c.n} calls · ${c.resolved} resolved</em></div>`).join('')}</div>` : ''}` : ''}
     ${t.monthly.length ? `<h3>Calls per month</h3><div class="chart" role="img" aria-label="Calls per month">${t.monthly.map((m) => `<div class="col" title="${esc(m.m)}: ${m.calls}"><i style="height:${(m.calls / mmax) * 100}%"></i><span>${esc(m.m.slice(0, 3))}</span></div>`).join('')}</div>` : ''}
     <div class="grid2" style="margin-top:16px"><div class="glass"><h3>By type of organisation</h3><div class="lb">${t.by_type.map((x) => `<div><span><b>${esc(typeName(x.type === 'unset' ? '' : x.type))}</b></span><em>${x.orgs} organisations · ${x.calls || 0} calls</em></div>`).join('') || '<span class="muted">None.</span>'}</div></div>
       <div class="glass"><h3>By state</h3><div class="lb">${t.by_state.map((x) => `<div><span><b>${esc(x.state === 'unset' ? 'State not set' : x.state)}</b></span><em>${x.orgs} organisations · ${x.calls || 0} calls</em></div>`).join('') || '<span class="muted">None.</span>'}</div></div></div>
@@ -516,7 +542,9 @@ function plansTab() {
 // ---------------- Settings ----------------
 async function settings() {
   const { data: st } = await sb.rpc('public_settings');
+  setTimeout(sysCheck, 0);
   $('#panel').innerHTML = `<h2>Platform settings</h2>
+    <div class="card" id="syscheck"><h3>Call setup check</h3><p class="muted">Checking…</p></div>
     <form id="sa" class="card"><h3>Announcement banner</h3><p class="muted">Shown at the top of every business's app. Leave empty to hide it. Use it for maintenance or news.</p>
       <label for="an" class="sr">Announcement</label><textarea id="an" maxlength="300">${esc(st.announcement)}</textarea><p><button class="btn dark">Save announcement</button></p></form>
     <form id="ss" class="card" style="margin-top:16px"><h3>New sign-ups</h3>

@@ -1,5 +1,6 @@
 // Customer-facing call page: freecall.ng/<slug>
-import { sb, cfg, configured, $, esc, fmtDur, clientKey, isInAppBrowser, pickAudioMime, extForMime, configMissingHTML, playRemote, primeAudio, retryPlay, levelMeter } from './lib.js';
+import { sb, cfg, configured, $, esc, fmtDur, clientKey, isInAppBrowser, pickAudioMime, extForMime, configMissingHTML, playRemote, primeAudio } from './lib.js';
+import { createCallerAssist } from './caller-assist.js';
 import { CallPeer } from './rtc.js';
 
 const main = $('#main');
@@ -8,7 +9,7 @@ const slug = decodeURIComponent(location.pathname.replace(/^\/+|\/+$/g, '').spli
 const source = (params.get('src') || 'link').slice(0, 80);
 if (params.get('embed')) document.body.classList.add('embed');
 
-let biz = null, callId = null, peer = null, pollTimer = null, tickTimer = null, presenceCh = null, agentsOnline = 0;
+let assist = null, biz = null, callId = null, peer = null, pollTimer = null, tickTimer = null, presenceCh = null, agentsOnline = 0;
 let started = 0, ended = false, stopMeter = null;
 
 const PHONE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.6a1 1 0 0 1-.25 1z"/></svg>';
@@ -97,13 +98,15 @@ async function startCall(consent) {
   try {
     const { data, error } = await sb.rpc('start_call', { p_slug: slug, p_source: source, p_referrer: (document.referrer || '').slice(0, 200), p_consent: consent, p_client_key: clientKey() });
     if (error) throw error;
-    callId = data; ended = false;
+    if (!data) throw new Error('Too many call attempts from your network. Please wait a few minutes, or leave a message instead.');
+    callId = data; ended = false; assist = createCallerAssist(() => peer);
     peer = new CallPeer({
       callId, role: 'customer', localStream: stream,
       onRemoteStream: (s) => playRemote(s),
       onState: (st) => { if (st === 'connected') onConnected(); else if (st === 'failed' || st === 'lost') finish('The connection dropped. You can call again.', false); },
       onHangup: () => finish('The agent ended the call.', true),
       onStats: (st) => callStats(st),
+      onCtl: (m) => assist && assist.onCtl(m),
     });
     await peer.start();
     showWaiting();
@@ -145,13 +148,10 @@ async function poll() {
   }
 }
 
-let deaf = 0, mute2 = 0;
 function callStats(st) {
-  const w = $('#aWarn'); if (!w) return;
-  deaf = st.receiving ? 0 : deaf + 1; mute2 = st.sending ? 0 : mute2 + 1;
-  if (deaf >= 3) { retryPlay(); w.dataset.s = '1'; w.textContent = 'You cannot hear the agent? Tap the yellow button to turn on sound, or raise your volume.'; w.classList.remove('hidden'); }
-  else if (mute2 >= 3) { w.dataset.s = '1'; w.textContent = 'Your voice is not being sent. Check your microphone is on.'; w.classList.remove('hidden'); }
-  else if (w.dataset.s) { delete w.dataset.s; w.classList.add('hidden'); }
+  if (!assist) return;
+  const t = assist.onStats(st), w = $('#aWarn'); if (!w) return;
+  w.textContent = t; w.classList.toggle('hidden', !t);
 }
 function onConnected() {
   if ($('#talk')) return;
@@ -159,20 +159,17 @@ function onConnected() {
   const t0 = Date.now();
   render(`<h1>You're connected</h1><div class="card" style="text-align:center"><div class="big" id="talk">0:00</div><p style="margin:0">Speak normally. The agent can hear you.</p></div>
     <div class="meters"><div><small>Agent</small><div class="lv" id="lvR"><i></i></div></div><div><small>You</small><div class="lv" id="lvL"><i></i></div></div></div><p class="warn2 hidden" id="aWarn"></p>
-    <p style="margin-top:16px"><button class="btn" id="mute">Mute</button> <button class="btn stop" id="hang">End call</button></p>`);
+    <p style="margin-top:16px"><button class="btn" id="mute">Mute</button> <button class="btn stop" id="hang">End call</button></p>
+    ${assist.html()}`);
   tickTimer = setInterval(() => { if ($('#talk')) $('#talk').textContent = fmtDur((Date.now() - t0) / 1000); }, 1000);
-  let muted = false, loud = 0; const mt0 = Date.now();
-  if (stopMeter) stopMeter();
-  const lm = levelMeter(peer.localStream, (v) => { loud = Math.max(loud, v); const e = $('#lvL i'); if (e) e.style.transform = 'scaleX(' + v + ')'; });
-  const rm = peer.remoteStream ? levelMeter(peer.remoteStream, (v) => { const e = $('#lvR i'); if (e) e.style.transform = 'scaleX(' + v + ')'; }) : () => {};
-  const ck = setInterval(() => { const w = $('#aWarn'); if (!w || w.dataset.s) return; const quiet = Date.now() - mt0 > 6000 && loud < 0.03; w.classList.toggle('hidden', !quiet); if (quiet) w.textContent = 'We cannot hear your microphone. Check it is not muted, then speak.'; }, 2000);
-  stopMeter = () => { lm(); rm(); clearInterval(ck); stopMeter = null; };
+  let muted = false;
   $('#mute').onclick = () => { muted = !muted; peer.setMuted(muted); $('#mute').textContent = muted ? 'Unmute' : 'Mute'; };
   $('#hang').onclick = () => finish('Call ended.', true);
+  assist.mount();
 }
 
 async function leave() {
-  clearInterval(pollTimer); clearInterval(tickTimer); if (stopMeter) stopMeter();
+  clearInterval(pollTimer); clearInterval(tickTimer);
   if (callId && !ended) { ended = true; await sb.rpc('end_call', { p_call_id: callId }); }
   if (peer) { peer.close(true); peer = null; }
 }

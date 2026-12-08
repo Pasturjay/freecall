@@ -1,6 +1,6 @@
 // Ready-to-send wording for partner outreach. Everything in [square brackets] is for the partner or you to fill in.
 const CO = 'Fecund Integrated Technology Limited';
-const TYPE = { ngo: 'non-governmental organisation', sme: 'business', faith: 'faith-based organisation', school: 'school', clinic: 'clinic', government: 'government agency', other: 'organisation' };
+const TYPE = { ngo: 'non-governmental organisation', sme: 'business', fintech: 'financial technology company', ecommerce: 'online business', faith: 'faith-based organisation', school: 'school', clinic: 'clinic', government: 'government agency', other: 'organisation' };
 const fmtDate = (d) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '[date]');
 const today = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 const where = (b) => [b.lga, b.state].filter(Boolean).join(', ');

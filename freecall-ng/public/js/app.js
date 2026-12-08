@@ -1,11 +1,12 @@
 // freecall.ng business app: sign in, take calls, history, messages, reports, team, settings.
-import { sb, configured, $, $$, esc, fmtDur, fmtTime, toast, store, unlockAudio, primeAudio, retryPlay, initNav, playRemote, levelMeter, startRinger, stopRinger, pickAudioMime, extForMime, configMissingHTML } from './lib.js';
+import { sb, configured, $, $$, esc, fmtDur, fmtTime, toast, store, unlockAudio, primeAudio, retryPlay, initNav, playRemote, startRinger, stopRinger, pickAudioMime, extForMime, configMissingHTML } from './lib.js';
+import { createAssist, showResolution } from './assist.js';
 import { CallPeer } from './rtc.js';
 import { renderAuth, isRecoveryLink } from './auth.js';
 
 const root = $('#root');
 let session = null, me = null, biz = null, tab = 'live', status = store.get('fc_status') || 'away';
-let waiting = [], active = null, presenceCh = null, wakeLock = null, newMsgCount = 0, ringNotified = new Set();
+let pendingRec = null, waiting = [], active = null, presenceCh = null, wakeLock = null, newMsgCount = 0, ringNotified = new Set();
 const isManager = () => me && ['owner', 'admin'].includes(me.role);
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -193,6 +194,7 @@ setInterval(() => $$('[data-since]').forEach((e) => { e.textContent = fmtDur((Da
 async function answer(c) {
   if (!c) return;
   if (active) return toast('Finish your current call first.');
+  if (pendingRec) { try { await pendingRec.saveSilently(); } catch { /* ignore */ } pendingRec = null; $('#activeBox').innerHTML = ''; }
   primeAudio(); // inside the tap, so the caller's voice is allowed to play
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false }); }
@@ -200,51 +202,40 @@ async function answer(c) {
   const { data: ok, error } = await sb.rpc('claim_call', { p_call_id: c.id });
   if (error || !ok) { stream.getTracks().forEach((t) => t.stop()); toast('Another agent already took this call.'); return refreshWaiting(); }
   stopRinger();
-  active = { id: c.id, source: c.source, consent: !!c.consent_recording && !!biz.recording_enabled, stream, peer: null, rec: null, remote: null, timer: null, t0: null, muted: false };
+  active = { assist: null, id: c.id, source: c.source, consent: !!c.consent_recording && !!biz.recording_enabled, stream, peer: null, rec: null, remote: null, timer: null, t0: null, muted: false };
+  active.assist = createAssist(active, biz, { onMicSwap: rewireRecording });
   trackPresence(); drawActive(); refreshWaiting();
   active.peer = new CallPeer({
     callId: c.id, role: 'agent', localStream: stream,
-    onRemoteStream: (s) => { active.remote = s; playRemote(s); if (active.t0) { startRecording(); startMeters(); } },
+    onRemoteStream: (s) => { active.remote = s; playRemote(s); if (active.t0) startRecording(); },
     onState: (st) => { if (st === 'connected') onConnected(); else if (st === 'failed' || st === 'lost') endActive('Connection lost.'); },
     onHangup: () => endActive('The caller hung up.', false),
-    onStats: (st) => agentStats(st),
+    onStats: (st) => active && active.assist && active.assist.onStats(st),
+    onVideo: (v) => active && active.assist && active.assist.onVideo(v),
+    onCtl: (m) => active && active.assist && active.assist.onCtl(m),
   });
   try { await active.peer.start(); } catch (e) { toast(e.message || 'Could not start the call.'); endActive('Call could not start.'); }
 }
 
-let aDeaf = 0, aMute = 0;
-function agentStats(st) {
-  const w = $('#aWarn'); if (!w || !active) return;
-  aDeaf = st.receiving ? 0 : aDeaf + 1; aMute = st.sending ? 0 : aMute + 1;
-  if (aMute >= 3) { w.dataset.s = '1'; w.textContent = 'Your voice is not reaching the caller. Check your microphone, then tap Mute and Unmute once.'; w.classList.remove('hidden'); }
-  else if (aDeaf >= 3) { retryPlay(); w.dataset.s = '1'; w.textContent = 'No sound from the caller. Ask them to speak, or tap the yellow button to turn on sound.'; w.classList.remove('hidden'); }
-  else if (w.dataset.s) { delete w.dataset.s; w.classList.add('hidden'); }
-}
 function onConnected() {
   if (!active || active.t0) return;
   active.t0 = Date.now();
   $('#aStatus').textContent = 'Connected';
   active.timer = setInterval(() => { const e = $('#aTime'); if (e) e.textContent = fmtDur((Date.now() - active.t0) / 1000); }, 1000);
-  startRecording(); startMeters();
-}
-
-function startMeters() {
-  if (!active || active.stopMeters || !active.remote) return;
-  let heard = 0; const t0 = Date.now(), set = (id, v) => { const e = $('#' + id + ' i'); if (e) e.style.transform = 'scaleX(' + v + ')'; };
-  const l = levelMeter(active.stream, (v) => set('lvL', v)), r = levelMeter(active.remote, (v) => { heard = Math.max(heard, v); set('lvR', v); });
-  const chk = setInterval(() => { const w = $('#aWarn'); if (!w || w.dataset.s) return; const quiet = Date.now() - t0 > 7000 && heard < 0.03; w.classList.toggle('hidden', !quiet); if (quiet) w.textContent = 'No sound from the caller yet. Ask them to speak and check their microphone is on.'; }, 2000);
-  active.stopMeters = () => { l(); r(); clearInterval(chk); };
+  startRecording();
 }
 
 function drawActive() {
   $('#activeBox').innerHTML = `<div class="active" style="margin-top:14px">
     <div class="row" style="justify-content:space-between"><b>On a call · <span id="aStatus">Connecting…</span></b><span class="big" style="font-size:1.6rem" id="aTime">0:00</span></div>
     <p class="muted" style="margin:.3em 0 0">Caller from ${esc(active.source || 'link')}${active.consent ? ' · this call is being recorded with the caller’s consent' : ' · not recorded'}</p>
-    <div class="meters"><div><small>Caller</small><div class="lv" id="lvR"><i></i></div></div><div><small>You</small><div class="lv" id="lvL"><i></i></div></div></div><p class="warn2 hidden" id="aWarn"></p>
-    <label for="notes">Notes (saved when the call ends)</label><textarea id="notes" maxlength="2000"></textarea>
-    <div class="row" style="margin-top:10px"><button class="btn" id="mute">Mute</button><button class="btn stop" id="end">End call</button></div></div>`;
+    <div class="meters"><div><small>Caller</small><div class="lv" id="lvR"><i></i></div></div><div><small>You</small><div class="lv" id="lvL"><i></i></div></div></div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="mute">Mute</button><button class="btn stop" id="end">End call</button></div>
+    ${active.assist.html()}
+    <label for="notes">Notes (saved when the call ends)</label><textarea id="notes" maxlength="2000"></textarea></div>`;
   $('#mute').onclick = () => { active.muted = !active.muted; active.peer.setMuted(active.muted); $('#mute').textContent = active.muted ? 'Unmute' : 'Mute'; };
   $('#end').onclick = () => endActive('Call ended.');
+  active.assist.mount();
 }
 
 function startRecording() {
@@ -252,20 +243,26 @@ function startRecording() {
   try {
     const ac = new (window.AudioContext || window.webkitAudioContext)();
     const dest = ac.createMediaStreamDestination();
-    ac.createMediaStreamSource(active.stream).connect(dest);
+    const micSrc = ac.createMediaStreamSource(active.stream); micSrc.connect(dest);
     ac.createMediaStreamSource(active.remote).connect(dest);
     const mime = pickAudioMime(), chunks = [];
     const rec = new MediaRecorder(dest.stream, mime ? { mimeType: mime } : undefined);
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     rec.start(10000);
-    active.rec = { rec, chunks, mime: mime || 'audio/webm', ac };
+    active.rec = { rec, chunks, mime: mime || 'audio/webm', ac, dest, micSrc };
   } catch (e) { console.warn('recording unavailable', e); }
+}
+// If the agent switches microphone mid-call, keep recording the new one.
+function rewireRecording(stream) {
+  const r = active && active.rec; if (!r) return;
+  try { r.micSrc.disconnect(); r.micSrc = r.ac.createMediaStreamSource(stream); r.micSrc.connect(r.dest); } catch { /* ignore */ }
 }
 
 async function endActive(msg, notify = true) {
   const a = active; if (!a || a.ending) return; a.ending = true;
-  clearInterval(a.timer); if (a.stopMeters) a.stopMeters();
+  clearInterval(a.timer);
   const notes = ($('#notes') && $('#notes').value.trim()) || '';
+  const snap = a.assist.snapshot();
   let blob = null;
   if (a.rec) {
     await new Promise((res) => { a.rec.rec.onstop = res; try { a.rec.rec.stop(); } catch { res(); } });
@@ -274,8 +271,10 @@ async function endActive(msg, notify = true) {
   }
   try { a.peer && a.peer.close(notify); } catch { /* ignore */ }
   await sb.rpc('end_call', { p_call_id: a.id });
-  active = null; trackPresence(); $('#activeBox').innerHTML = '';
+  active = null; trackPresence();
   toast(msg); refreshWaiting(); if (tab === 'history') renderHistory();
+  if (a.t0) pendingRec = showResolution($('#activeBox'), a.id, snap, notes, biz, () => { pendingRec = null; if (tab === 'history') renderHistory(); });
+  else $('#activeBox').innerHTML = '';
   const patch = {}; if (notes) patch.notes = notes;
   if (blob && a.t0) {
     toast('Saving recording…');
@@ -289,17 +288,22 @@ async function endActive(msg, notify = true) {
 // ---------------- History ----------------
 async function renderHistory() {
   $('#panel').innerHTML = '<h2>Call history</h2><p class="muted">Loading…</p>';
-  const [{ data: calls }, { data: mem }] = await Promise.all([
+  const [{ data: calls }, { data: mem }, { data: recs }] = await Promise.all([
     sb.from('calls').select('*').order('created_at', { ascending: false }).limit(100),
     sb.from('members').select('user_id, display_name'),
+    sb.from('call_resolutions').select('*').order('created_at', { ascending: false }).limit(200),
   ]);
+  const R = Object.fromEntries((recs || []).map((r) => [r.call_id, r]));
+  const OUT = { resolved: 'Resolved', follow_up: 'Follow-up', escalated: 'Escalated', unresolved: 'Not resolved', pending: 'Not recorded' };
   const names = Object.fromEntries((mem || []).map((m) => [m.user_id, m.display_name]));
   const result = (c) => (c.answered_at ? 'Answered' : c.status === 'waiting' ? 'Waiting' : 'Missed');
   $('#panel').innerHTML = `<div class="row" style="justify-content:space-between"><h2>Call history</h2>${isManager() ? '<button class="btn small" id="csv">Export CSV</button>' : ''}</div>
-    <div class="scroll"><table class="tbl"><thead><tr><th>When</th><th>From</th><th>Result</th><th>Wait</th><th>Length</th><th>Rating</th><th>Agent</th><th>Notes and recording</th></tr></thead><tbody>
+    <div class="scroll"><table class="tbl"><thead><tr><th>When</th><th>From</th><th>Result</th><th>Wait</th><th>Length</th><th>Rating</th><th>Agent</th><th>Outcome</th><th>Notes and recording</th></tr></thead><tbody>
     ${(calls || []).map((c) => `<tr><td>${esc(fmtTime(c.created_at))}</td><td>${esc(c.source || '')}</td><td>${result(c)}</td><td>${c.wait_seconds != null ? fmtDur(c.wait_seconds) : ''}</td><td>${c.duration_seconds != null ? fmtDur(c.duration_seconds) : ''}</td><td>${c.rating ? '★'.repeat(c.rating) : ''}</td><td>${esc(names[c.agent_id] || '')}</td>
-      <td>${esc(c.notes || '')}${c.recording_path && isManager() ? `<div class="row" style="margin-top:4px"><button class="btn small" data-play="${esc(c.recording_path)}">Play</button><button class="btn small ghost" data-del="${esc(c.id)}" data-path="${esc(c.recording_path)}">Delete recording</button></div>` : ''}</td></tr>`).join('') || '<tr><td colspan="8">No calls yet.</td></tr>'}
+      <td>${R[c.id] ? `<button class="chip ${R[c.id].outcome === 'resolved' ? 'on' : ''}" data-rec="${esc(c.id)}">${esc(OUT[R[c.id].outcome] || '')}</button>` : ''}</td>
+      <td>${esc(c.notes || '')}${c.recording_path && isManager() ? `<div class="row" style="margin-top:4px"><button class="btn small" data-play="${esc(c.recording_path)}">Play</button><button class="btn small ghost" data-del="${esc(c.id)}" data-path="${esc(c.recording_path)}">Delete recording</button></div>` : ''}</td></tr>`).join('') || '<tr><td colspan="9">No calls yet.</td></tr>'}
     </tbody></table></div><div id="player"></div>`;
+  $$('[data-rec]').forEach((b) => (b.onclick = () => showRecord(R[b.dataset.rec], OUT)));
   $$('[data-play]').forEach((b) => (b.onclick = () => play('recordings', b.dataset.play)));
   $$('[data-del]').forEach((b) => (b.onclick = async () => {
     if (!confirm('Delete this recording permanently?')) return;
@@ -308,6 +312,16 @@ async function renderHistory() {
     renderHistory();
   }));
   if ($('#csv')) $('#csv').onclick = () => download('calls.csv', 'text/csv', toCsv(calls || [], names));
+}
+function showRecord(r, OUT) {
+  const m = r.media || {}, flags = [m.theyCannotHear && 'the caller could not hear the agent', m.weCannotHear && 'the agent could not hear the caller', m.theyBlocked && 'the caller’s phone blocked sound', m.micSilent && 'a microphone was silent'].filter(Boolean);
+  $('#player').innerHTML = `<div class="detail" style="margin-top:12px"><div class="row" style="justify-content:space-between"><b>${esc(r.category || 'Call record')} · ${esc(OUT[r.outcome] || '')}</b><button class="btn small ghost" id="rcClose">Close</button></div>
+    ${r.summary ? `<p style="white-space:pre-wrap">${esc(r.summary)}</p>` : '<p class="muted">No summary written.</p>'}
+    ${(r.steps || []).length ? `<p class="muted" style="margin-bottom:4px">Steps given</p><ol class="steps ro">${r.steps.map((x) => `<li class="${x.done ? 'done' : ''}">${esc(x.t)} ${x.done ? '✓' : ''}</li>`).join('')}</ol>` : ''}
+    <p class="muted">${r.screen_shared ? 'Screen viewed (view only)' : 'Screen not shared'}${r.screenshots ? ' · ' + r.screenshots + ' screenshot' + (r.screenshots === 1 ? '' : 's') : ''}${r.ai_used ? ' · AI helped draft this' : ''}${(r.tags || []).length ? ' · ' + esc(r.tags.join(', ')) : ''}</p>
+    <p class="muted">Connection: ${esc({ relay: 'relayed', direct: 'direct', local: 'same network' }[m.conn] || 'unknown')}${flags.length ? ' · Sound trouble: ' + esc(flags.join('; ')) : ' · No sound trouble detected'}</p></div>`;
+  $('#rcClose').onclick = () => { $('#player').innerHTML = ''; };
+  $('#player').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 async function play(bucket, path) {
   const { data, error } = await sb.storage.from(bucket).createSignedUrl(path, 120);
@@ -377,7 +391,7 @@ const ZONES = ['Africa/Lagos', 'Africa/Accra', 'Africa/Nairobi', 'Africa/Johanne
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 async function loadQR() {
   if (window.qrcode) return;
-  await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+  await new Promise((res, rej) => { const s = document.createElement('script'); s.src = '/vendor/qrcode-1.4.4.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
 }
 async function renderShare() {
   const url = location.origin + '/' + biz.slug;

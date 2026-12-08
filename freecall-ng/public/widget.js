@@ -32,7 +32,7 @@
 
   function open() {
     frame = document.createElement('iframe');
-    frame.allow = 'microphone';
+    frame.allow = 'microphone; display-capture';
     frame.title = label;
     frame.style.cssText = 'width:100%;height:100%;border:0;';
     frame.src = base + '/' + encodeURIComponent(biz) + '?embed=1&src=' + encodeURIComponent('website:' + location.hostname);

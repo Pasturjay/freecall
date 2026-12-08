@@ -1,4 +1,5 @@
 // Shared sign-in screens: sign in, create account, forgot password, set new password, check email.
+import { report } from './sec.js';
 import { sb, cfg, $, esc } from './lib.js';
 
 const GOOGLE = !!cfg.GOOGLE_LOGIN;
@@ -61,6 +62,7 @@ export function renderAuth(root, opts = {}, mode = 'in', prefillEmail = '') {
         ? await sb.auth.signUp({ email, password, options: { emailRedirectTo: redirect, data: { name: ($('#nm').value || '').trim() } } })
         : await sb.auth.signInWithPassword({ email, password });
       if (res.error) {
+        if (!up) report('auth.fail', { target: email, where: location.pathname.slice(0, 20) });
         err.textContent = nice(res.error); $('#go').disabled = false;
         if (/not confirmed/i.test(res.error.message)) setTimeout(() => go('check', email), 1500);
         return;
