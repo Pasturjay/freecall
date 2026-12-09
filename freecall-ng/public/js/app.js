@@ -1,5 +1,5 @@
 // freecall.ng business app: sign in, take calls, history, messages, reports, team, settings.
-import { sb, configured, $, $$, esc, fmtDur, fmtTime, toast, store, unlockAudio, primeAudio, retryPlay, initNav, playRemote, startRinger, stopRinger, pickAudioMime, extForMime, configMissingHTML } from './lib.js';
+import { sb, cfg, configured, $, $$, esc, fmtDur, fmtTime, toast, store, unlockAudio, primeAudio, retryPlay, initNav, playRemote, startRinger, stopRinger, pickAudioMime, extForMime, configMissingHTML } from './lib.js';
 import { createAssist, showResolution } from './assist.js';
 import { CallPeer } from './rtc.js';
 import { renderAuth, isRecoveryLink } from './auth.js';
@@ -131,9 +131,42 @@ async function keepAwake() {
 
 function setStatus(s) {
   status = s; store.set('fc_status', s);
-  if (s === 'available' && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+  if (s === 'available') enablePush(true);
   trackPresence(); updateRing(); keepAwake();
   if (tab === 'live') renderLive();
+}
+
+// ---------------- Locked-phone alerts (Web Push) ----------------
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const urlB64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+// Asks permission (when allowed to), subscribes this phone and saves it so a waiting caller can wake it.
+async function enablePush(ask) {
+  if (!pushSupported() || !session) return false;
+  try {
+    if (Notification.permission === 'default' && ask) await Notification.requestPermission();
+    if (Notification.permission !== 'granted') return false;
+    const info = await (await fetch('/api/push', { cache: 'no-store' })).json();
+    if (!info.enabled || !info.key) return false;
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64(info.key) });
+    const { error } = await sb.rpc('save_push_sub', { p_endpoint: sub.endpoint });
+    if (error) throw error;
+    return true;
+  } catch (e) { console.warn('push', e); return false; }
+}
+async function renderPushBox() {
+  const box = $('#pushBox'); if (!box) return;
+  if (!pushSupported()) { box.innerHTML = '<div class="card" style="margin-bottom:14px">This browser cannot ring a locked phone. On iPhone, add freecall to your Home Screen first (Share, then Add to Home Screen), then open it from there.</div>'; return; }
+  const info = await fetch('/api/push', { cache: 'no-store' }).then((r) => r.json()).catch(() => ({}));
+  if (!info.enabled || !$('#pushBox')) return; // not set up on the server yet: stay quiet
+  const reg = await navigator.serviceWorker.ready.catch(() => null);
+  const sub = reg && (await reg.pushManager.getSubscription());
+  if (!$('#pushBox')) return;
+  if (Notification.permission === 'granted' && sub) { enablePush(false); box.innerHTML = '<p class="muted" style="margin:0 0 14px">Locked-phone alerts are on for this device.</p>'; return; }
+  if (Notification.permission === 'denied') { box.innerHTML = '<div class="card" style="margin-bottom:14px">Alerts are blocked for this site. Allow notifications in your browser settings to ring a locked phone.</div>'; return; }
+  box.innerHTML = '<div class="card" style="margin-bottom:14px"><b>Get alerted when your phone is locked.</b><p style="margin:.4em 0 .8em">Turn this on so a waiting caller can wake this phone.</p><button class="btn dark" id="pushOn">Turn on alerts</button></div>';
+  $('#pushOn').onclick = async () => { const ok = await enablePush(true); toast(ok ? 'Alerts are on' : 'Could not turn on alerts'); renderPushBox(); };
 }
 
 // ---------------- Realtime and presence ----------------
@@ -176,10 +209,11 @@ function updateRing() {
 
 function renderLive() {
   $('#panel').innerHTML = `
-    ${status === 'away' ? '<div class="card" style="margin-bottom:14px"><b>You are set to Away.</b> Switch to Available (top right) to get calls ringing. Keep this app open on your phone with the screen on.</div>' : ''}
+    ${status === 'away' ? '<div class="card" style="margin-bottom:14px"><b>You are set to Away.</b> Switch to Available (top right) to get calls ringing. Turn on alerts below so your phone can ring while it is locked.</div>' : ''}
+    <div id="pushBox"></div>
     <h2>Waiting callers</h2><div id="waitBox" class="list"></div>
     <p class="muted" style="margin-top:18px">Callers are answered first come, first served. When a call rings, every available agent sees it and the first to tap Answer takes it.</p>`;
-  renderWaitBox();
+  renderWaitBox(); renderPushBox();
 }
 function renderWaitBox() {
   const box = $('#waitBox'); if (!box) return;
@@ -456,12 +490,15 @@ function renderAccount() {
       <label for="ae">Email</label><input id="ae" type="email" value="${esc(session.user.email || '')}" disabled>
       <p class="muted" style="margin:.5em 0 0">Role: ${esc(me.role)} · Business: ${esc(biz.name)}</p>
       <p class="err" id="pe" role="alert"></p><button class="btn dark">Save name</button></form>
+    <h2 style="margin-top:24px">Your plan</h2>
+    <div class="card" id="planBox"><p class="muted" style="margin:0">Loading…</p></div>
     <h2 style="margin-top:24px">Change password</h2>
     <form id="pw" class="card">
       <label for="np">New password (at least 8 characters)</label><input id="np" type="password" autocomplete="new-password" minlength="8">
       <label for="np2">Repeat new password</label><input id="np2" type="password" autocomplete="new-password" minlength="8">
       <p class="err" id="we" role="alert"></p><button class="btn dark">Update password</button></form>
     <p style="margin-top:24px"><button class="btn stop" id="so">Sign out on this device</button></p>`;
+  loadPlan();
   $('#pf').onsubmit = async (e) => {
     e.preventDefault();
     const { error } = await sb.rpc('update_profile', { p_name: $('#an').value });
@@ -478,6 +515,28 @@ function renderAccount() {
     $('#np').value = ''; $('#np2').value = ''; $('#we').textContent = ''; toast('Password updated');
   };
   $('#so').onclick = signOut;
+}
+
+const PLAN_LINKS = Object.assign({
+  starter: 'https://whop.com/checkout/plan_wSDYMMEXbb1Uk',
+  growth: 'https://whop.com/checkout/plan_PX23nfDToJeMN',
+  business: 'https://whop.com/checkout/plan_CSenutPwIWXV8',
+}, cfg.PLAN_LINKS || {});
+const PLAN_ORDER = ['free', 'starter', 'growth', 'business'];
+async function loadPlan() {
+  const box = $('#planBox'); if (!box) return;
+  const { data: p, error } = await sb.rpc('my_plan');
+  if (error || !p) { box.innerHTML = '<p class="muted" style="margin:0">Plan details are not available yet.</p>'; return; }
+  const lim = (v, unit) => (v == null ? 'Unlimited ' + unit : Number(v).toLocaleString() + ' ' + unit);
+  const rank = PLAN_ORDER.indexOf(p.code);
+  const owner = me.role === 'owner';
+  const ups = PLAN_ORDER.slice(rank + 1).filter((c) => PLAN_LINKS[c]);
+  const names = { starter: 'Starter $5/mo', growth: 'Growth $15/mo', business: 'Business $39/mo' };
+  box.innerHTML = `<p style="margin:0 0 6px"><b>${esc(p.name)}</b>${p.price_usd > 0 ? ' · $' + p.price_usd + '/month' : ' · free'}</p>
+    <p class="muted" style="margin:0">Team members: ${p.members} of ${p.max_agents == null ? 'unlimited' : p.max_agents} · Call minutes this month: ${Number(p.minutes_used).toLocaleString()} of ${p.included_minutes == null ? 'unlimited' : Number(p.included_minutes).toLocaleString()} · Recordings kept ${p.retention_days == null ? 'without limit' : p.retention_days + ' days'}, then deleted automatically.</p>
+    ${p.included_minutes != null && p.minutes_used > p.included_minutes ? '<p class="err" style="margin:8px 0 0">You are over your included minutes. Calls keep working. Please upgrade.</p>' : ''}
+    ${owner && ups.length ? `<p style="margin:12px 0 4px">Upgrade (pay with the email <b>${esc(session.user.email || '')}</b> so your plan switches on by itself):</p><div class="row">${ups.map((c) => `<a class="btn small dark" target="_blank" rel="noopener" href="${esc(PLAN_LINKS[c])}">${esc(names[c] || c)}</a>`).join(' ')}</div>` : ''}
+    ${!owner ? '<p class="muted" style="margin:10px 0 0">Only the business owner can change the plan.</p>' : ''}`;
 }
 
 boot();

@@ -16,6 +16,7 @@ Runs on **free platforms only** until you land your first paying customer.
 8. [Free limits and known gaps](#8-free-limits-and-known-gaps)
 9. [Project layout](#9-project-layout)
 10. [Roadmap](#10-roadmap)
+11. [Plans, billing, alerts and cleanup](#11-plans-billing-whop-locked-phone-alerts-and-recording-cleanup-migration-010)
 
 ---
 
@@ -66,7 +67,7 @@ About 40 minutes.
 ### Step 1. Supabase (database and login)
 
 1. Create a free account at supabase.com and a **New project**. Choose the region closest to your users and save the database password.
-2. Open **SQL Editor > New query**, paste the whole of `supabase/freecall-supabase-setup.sql` and click **Run**. That one file contains `schema.sql`, `002_admin_and_auth.sql`, `003_waitlist.sql` and `004_admin_tenants.sql` in order. It is safe to run again.
+2. Open **SQL Editor > New query**, paste the whole of `supabase/freecall-supabase-setup.sql` and click **Run**. That one file contains every migration (`schema.sql` through `010`) in order. It is safe to run again.
    - Already have an older database? Run only the numbered files you have not run yet, each in its own new query.
 3. Open **Authentication > Sign In / Providers > Email**. For the first test, turn **off** "Confirm email" (the free plan sends only a few confirmation emails per hour, which would block sign-ups).
 4. Open **Project Settings > API** and copy the **Project URL** and the **anon public** key.
@@ -246,6 +247,9 @@ Get-Content .\supabase\004_admin_tenants.sql | Set-Clipboard
 6. Make Phone A **Away** and call again. Leave a voice note. Check **Messages**.
 7. Open **Share and settings**, copy the website snippet into a test HTML page and try the button.
 8. In `/admin`, onboard a business, then join it with a second email using the owner code.
+9. Locked phone: on Phone A tap **Turn on alerts**, lock the screen, call from Phone B. Phone A should show "Incoming call". Tap it and answer.
+10. On a Free business try to add a second team member. It should refuse and say to upgrade.
+11. Buy Starter on Whop with the owner's email (use a test checkout). Within a minute Account should show Starter, and a second member can join.
 
 ## 8. Free limits and known gaps
 
@@ -256,12 +260,12 @@ Get-Content .\supabase\004_admin_tenants.sql | Set-Clipboard
 - When you get paying customers, upgrade Supabase to Pro first. It removes pausing and raises every limit.
 
 **Not built yet (be honest with customers)**
-- **Ringing needs the app open.** Agents must keep the app open (installed to the home screen) with the screen on. Push notifications for a locked phone are the next feature.
-- No payments or plan limits yet. Plans are editable in the admin panel but not enforced.
+- **Locked-phone ringing needs setup and a phone that allows it.** The agent turns on alerts once in the app (Live tab). On iPhone the app must be added to the Home Screen first. Phones can still delay a push in battery-saver mode, so the open app stays the most reliable way to ring.
+- **Call minutes are shown but not blocked.** The Account tab shows minutes used against the plan. Calls are never cut off. Team size limits and recording retention are enforced.
 - No calls to normal phone numbers, no IVR menu, no transcription.
 - Spam protection is basic (per-device limit and queue cap). Add CAPTCHA before heavy promotion.
-- Recording retention is manual (owners delete recordings in History).
-- The call flow has not had a live test on real phones. Do section 7 before inviting customers.
+- Payments are monthly plans on Whop. A buyer must pay with the same email as their freecall.ng account (see section 11).
+- The call flow still needs a live test on real phones. The code was checked for syntax and the push and billing functions were tested with simulated requests, but nobody has made a real call through this version. Do section 7 before inviting customers.
 
 ## 9. Project layout
 
@@ -273,25 +277,122 @@ public/                          the website (Cloudflare Pages serves this folde
   call.html                      customer call page (served at /<link-name>)
   widget.js                      website call button
   config.js                      your Supabase URL and anon key
+  sw.js                          service worker: installable app and locked-phone alerts
   js/                            app.js, admin.js, auth.js, call.js, home.js, rtc.js, lib.js
   css/styles.css                 shared design (danfo yellow and road black)
 functions/                       Cloudflare Pages functions
   api/ice.js                     gives the browser TURN credentials
+  api/push.js                    wakes agents' phones for a waiting caller
+  api/whop-webhook.js            sets the plan when a Whop plan is bought or ends
+  api/purge.js                   deletes recordings past their plan's retention
   [slug].js                      serves the call page at freecall.ng/<link-name>
 supabase/
   schema.sql                     database, security rules, storage
   002_admin_and_auth.sql         admin, settings, plans, suspend, profile
   003_waitlist.sql               early access list and admin access to it
   004_admin_tenants.sql          onboard businesses, assign users, roles, invites
-  freecall-supabase-setup.sql    all four files in one, for a new project
+  010_billing_push_retention.sql plan limits, billing, push, retention, column permissions
+  freecall-supabase-setup.sql    every migration in one file, for a new project
+scripts/gen-vapid.mjs            makes the push keys
 .github/workflows/keepalive.yml  keeps the free Supabase project awake
 ```
 
 ## 10. Roadmap
 
 1. Real-phone test and fixes from section 7.
-2. Phone push notifications so locked phones ring (Supabase Edge Function plus Web Push).
-3. CAPTCHA on the call page (Cloudflare Turnstile is free).
-4. Fill in `privacy.html` and `terms.html` and have a Nigerian data-protection lawyer review them.
-5. Paystack subscriptions and plan limits when the first customer is ready to pay.
-6. Upgrade Supabase to Pro once you have paying customers.
+2. CAPTCHA on the call page (Cloudflare Turnstile is free).
+3. Fill in `privacy.html` and `terms.html` and have a Nigerian data-protection lawyer review them.
+4. Enforce call minutes (soft warning, then a pause) once real usage numbers exist.
+5. Upgrade Supabase to Pro once you have paying customers.
+
+## 11. Plans, billing (Whop), locked-phone alerts and recording cleanup (migration 010)
+
+Also run `supabase/011_reserved_slugs.sql` (blocks page names such as `pricing` from being used as call links). See `ONBOARDING.md` for how to onboard each kind of customer.
+
+Run `supabase/010_billing_push_retention.sql` in the Supabase SQL Editor (it is already inside `freecall-supabase-setup.sql` for new projects).
+
+**Plans** (enforced by the database)
+
+| Plan | Price | Team members | Minutes a month (shown, not blocked) | Recordings kept |
+| --- | --- | --- | --- | --- |
+| Free | $0 | 1 | 500 | 7 days |
+| Starter | $5 | 3 | 3,000 | 30 days |
+| Growth | $15 | 10 | 15,000 | 90 days |
+| Business | $39 | 30 | 60,000 | 365 days |
+
+Edit the numbers in Admin, Plans. The owner sees usage and upgrade buttons in the app under Account.
+
+**Whop billing**
+1. The three plans are already created on Whop (product "freecall.ng Business Line"). The checkout links are built into `public/js/app.js` and can be overridden with `PLAN_LINKS` in `config.js`.
+2. In the Whop dashboard open Developer, Webhooks, create a webhook to `https://YOUR-SITE/api/whop-webhook` with the events `membership.activated` and `membership.deactivated`. Copy its signing secret.
+3. In Cloudflare Pages add `WHOP_WEBHOOK_SECRET` (secret), plus `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` if not added already. Optional: `WHOP_API_KEY` so the function can look up the buyer's email when an event does not include it.
+4. A buyer who pays with the same email as their freecall.ng account gets the plan on their business within seconds. When the Whop membership ends, the business returns to Free. If no account matches the email, nothing changes and the webhook log shows the reason. Fix it in Admin, Businesses by setting the plan by hand.
+5. If you later add another product to the same Whop business, its events are ignored.
+6. Test with a Whop test or 100%-off checkout before announcing prices.
+
+**Locked-phone alerts (Web Push)**
+1. Run `node scripts/gen-vapid.mjs`. Add `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (secret) to Cloudflare Pages. Optional `VAPID_SUBJECT` (for example `mailto:you@yourdomain`).
+2. Redeploy. Agents open the app, go to Live and tap **Turn on alerts** (or set status to Available).
+3. When a caller starts waiting, the page calls `/api/push`, which wakes every subscribed phone of that business once per call. The notice only says "Incoming call". Tapping it opens the app, where the call rings and can be answered.
+
+**Automatic recording cleanup**
+1. Add `CRON_SECRET` (any long random text) to Cloudflare Pages.
+2. Add `SITE_URL` and the same `CRON_SECRET` to GitHub repository secrets. The workflow `.github/workflows/purge-recordings.yml` runs every night and deletes recordings older than the plan allows, files and links both.
+
+**Security fix included in 010.** Before this migration a business owner could change their own plan or suspension straight through the database API. Updates are now limited to the settings the app screen edits.
+
+---
+
+## Website pages and company details
+
+The public site is operated by **Fecund Integrated Technology Limited**. Pages: `index` (home), `pricing`, `how-to-use`, `about`, `contact`, `security`, `privacy`, `terms`, `acceptable-use`, `404`. Shared styles are in `public/css/site.css` (home and inner pages) and `public/css/pages.css` (inner pages only). The agent app, caller page and admin still use `public/css/styles.css`.
+
+Before launch, search the `public` folder for `[` square brackets and fill in: `[CAC RC NUMBER]`, `[REGISTERED OFFICE ADDRESS]` and the default retention period in the privacy notice. Have a Nigerian lawyer review `privacy.html`, `terms.html` and `acceptable-use.html`.
+
+New page names are reserved so businesses cannot take them as link names. After pulling this update, run `supabase/freecall-supabase-setup.sql` again in the Supabase SQL Editor (it is safe to re-run) so the database reserves them too.
+
+## Guided support, screen view and AI (migration 008)
+
+Run `supabase/008_assist_records.sql` after 007. Then, in Cloudflare Pages (Settings, Variables and Secrets):
+
+- **TURN relay (recommended).** Add `TURN_KEY_ID` and `TURN_KEY_API_TOKEN` from Cloudflare (Realtime, TURN). Without them, callers on some mobile networks cannot connect or may have no sound. Admin, Settings shows a live check.
+- **AI helper (optional).** Add `ANTHROPIC_API_KEY` (optionally `AI_MODEL`), or add a Workers AI binding named `AI`. Also add `SUPABASE_URL` and `SUPABASE_ANON_KEY` so only signed-in team members can use it. Without these the AI buttons are simply hidden.
+- Test the relay: add `?relay=1` to the caller link and the agent app link. If sound works both ways, TURN is working.
+
+Screen view is view only. The caller sends video; the agent can only watch. Phone browsers cannot share a screen, so phone callers send a screenshot or photo instead. Nothing from the screen is recorded.
+
+## Security (migration 009)
+
+Run `supabase/009_security.sql` after 008. It adds a tamper-evident, hash-chained security log, rate limits tied to the caller's network address, a blocklist, optional two-step sign-in for admins, and size limits on public inputs. Open **Admin, Security** to watch where attacks come from.
+
+**Cloudflare Pages variables** (Settings, Variables and Secrets). The site works without them, but threat logging and blocking stay off:
+- `SUPABASE_URL`, `SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY` (a secret. It must live only here. Never in `config.js`, never in git.)
+- Optional `CSP_MODE=report` switches the content policy to report-only if you ever need to debug a blocked resource.
+
+**Cloudflare dashboard** (these protect the whole site and cost nothing on the free plan):
+1. Security, WAF, Rate limiting rule: path `/api/ice`, 20 requests per 10 seconds per IP, action Block for 10 minutes. (Protects your TURN credits.)
+2. Security, WAF, Custom rule: `(http.request.uri.path contains "/admin" and ip.geoip.country ne "NG")` then Managed Challenge. Add your other countries.
+3. Security, Settings: Bot Fight Mode on, Security Level Medium or higher, Browser Integrity Check on.
+4. SSL/TLS: Full (strict), Always Use HTTPS, Minimum TLS 1.2, enable DNSSEC.
+5. Turn on Cloudflare Turnstile if you see sign-up spam, and enable it in Supabase (Authentication, Attack Protection).
+
+**Supabase dashboard**:
+1. Authentication, Multi-Factor: TOTP enabled. Then in Admin, Security, set up your authenticator and press "Require two-step for admins".
+2. Authentication, Providers, Email: confirm email on, minimum password length 12 or more, leaked-password protection on (Pro plan).
+3. Authentication, URL Configuration: set Site URL to your domain and list only your real redirect URLs.
+4. Authentication, Attack Protection: CAPTCHA on, and keep the default rate limits.
+5. Project Settings, API: if the service_role key was ever shown anywhere public, rotate it. Turn on backups (point-in-time recovery on a paid plan).
+6. Database, Network Restrictions (paid plans): allow only the addresses you need for direct database access.
+
+**Change the admin passwords now.** An old password may have been shared in chat or email. In the Supabase SQL Editor, using your own long password:
+
+```sql
+update auth.users set encrypted_password = extensions.crypt('PUT-A-LONG-NEW-PASSWORD-HERE', extensions.gen_salt('bf'))
+where email in ('fecundintegrated@gmail.com', 'fecundcollection@gmail.com');
+delete from auth.sessions where user_id in (select id from auth.users where email in ('fecundintegrated@gmail.com', 'fecundcollection@gmail.com'));
+```
+
+Do not save that statement with the password in it.
+
+**What the log proves.** Each security entry stores a SHA-256 hash of the one before it. Rows cannot be changed or deleted through the app. Someone with full database owner access could still edit rows, but the chain would then fail the "Verify now" check, and the saved fingerprint from Admin, Security would no longer match. This is tamper evidence, not a blockchain.

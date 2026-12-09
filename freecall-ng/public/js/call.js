@@ -100,6 +100,8 @@ async function startCall(consent) {
     if (error) throw error;
     if (!data) throw new Error('Too many call attempts from your network. Please wait a few minutes, or leave a message instead.');
     callId = data; ended = false; assist = createCallerAssist(() => peer);
+    // Wake the agents' locked phones. Fire and forget: the call works the same if this fails.
+    fetch('/api/push', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ call_id: callId }), keepalive: true }).catch(() => {});
     peer = new CallPeer({
       callId, role: 'customer', localStream: stream,
       onRemoteStream: (s) => playRemote(s),
