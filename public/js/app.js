@@ -536,7 +536,29 @@ async function loadPlan() {
     <p class="muted" style="margin:0">Team members: ${p.members} of ${p.max_agents == null ? 'unlimited' : p.max_agents} · Call minutes this month: ${Number(p.minutes_used).toLocaleString()} of ${p.included_minutes == null ? 'unlimited' : Number(p.included_minutes).toLocaleString()} · Recordings kept ${p.retention_days == null ? 'without limit' : p.retention_days + ' days'}, then deleted automatically.</p>
     ${p.included_minutes != null && p.minutes_used > p.included_minutes ? '<p class="err" style="margin:8px 0 0">You are over your included minutes. Calls keep working. Please upgrade.</p>' : ''}
     ${owner && ups.length ? `<p style="margin:12px 0 4px">Upgrade (pay with the email <b>${esc(session.user.email || '')}</b> so your plan switches on by itself):</p><div class="row">${ups.map((c) => `<a class="btn small dark" target="_blank" rel="noopener" href="${esc(PLAN_LINKS[c])}">${esc(names[c] || c)}</a>`).join(' ')}</div>` : ''}
+    ${owner && p.expires_at ? `<p class="muted" style="margin:8px 0 0">Plan ends ${esc(fmtTime(p.expires_at))}. Pay again to extend it by 30 days.</p>` : ''}
+    ${owner ? '<div id="bachsBox"></div>' : ''}
     ${!owner ? '<p class="muted" style="margin:10px 0 0">Only the business owner can change the plan.</p>' : ''}`;
+  if (owner) bachsButtons(PLAN_ORDER.slice(Math.max(rank, 1)), names);
 }
+
+// Pay with Bachs (cards, bank transfer, mobile money). One 30-day payment per tap. Extends the plan if you pay again.
+async function bachsButtons(codes, names) {
+  const box = $('#bachsBox'); if (!box || !codes.length) return;
+  const on = await fetch('/api/bachs-checkout', { cache: 'no-store' }).then((r) => r.json()).catch(() => ({}));
+  if (!on.enabled || !$('#bachsBox')) return;
+  box.innerHTML = `<p style="margin:12px 0 4px">Or pay 30 days at a time with <b>Bachs</b> (bank transfer, card, mobile money):</p><div class="row">${codes.map((c) => `<button class="btn small" data-bachs="${esc(c)}">${esc(names[c] || c)}</button>`).join(' ')}</div><p class="err" id="bachsErr" role="alert"></p>`;
+  $$('[data-bachs]').forEach((b) => (b.onclick = async () => {
+    b.disabled = true; $('#bachsErr').textContent = '';
+    try {
+      const { data } = await sb.auth.getSession();
+      const r = await fetch('/api/bachs-checkout', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session ? data.session.access_token : '') }, body: JSON.stringify({ plan: b.dataset.bachs }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.url) throw new Error(j.error || 'Could not start the payment.');
+      location.href = j.url;
+    } catch (e) { $('#bachsErr').textContent = e.message; b.disabled = false; }
+  }));
+}
+if (new URLSearchParams(location.search).get('paid') === '1') setTimeout(() => toast('Payment received. Your plan updates within a minute.', 6000), 1500);
 
 boot();

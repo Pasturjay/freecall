@@ -21,5 +21,11 @@ export async function onRequestPost({ request, env }) {
     if (!c.ok) return json({ error: 'database ' + c.status, removed }, 502);
     removed += rows.length;
   }
-  return json({ removed });
+  // Also move expired Bachs-paid plans back to Free.
+  let expired = 0;
+  try {
+    const e = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/expire_plans`, { method: 'POST', headers: hdr(env), body: '{}' });
+    if (e.ok) expired = await e.json();
+  } catch { /* try again tomorrow */ }
+  return json({ removed, expired });
 }

@@ -120,3 +120,30 @@ dialog::backdrop{background:rgba(23,20,15,.6)}
 dialog h3{font-size:1.3rem}
 .tbl .pill{font-size:.78rem;padding:.05em .6em}
 @media (max-width:640px){.tbl{font-size:.85rem}.row>.btn{flex:1 1 auto}}
+
+/* ---- Phone, tablet and desktop fit (every call screen must fit and stay readable) ---- */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{min-height:100vh;min-height:100dvh;overflow-x:hidden;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+body.caller{min-height:100vh;min-height:100dvh}
+.caller main{padding-bottom:calc(30px + env(safe-area-inset-bottom));padding-top:calc(22px + env(safe-area-inset-top))}
+input,select,textarea{font-size:16px} /* stops iPhones zooming in when a field is tapped */
+.btn,.tabs button,.stars button{min-height:44px} /* comfortable thumb targets */
+.big{font-size:clamp(2.2rem,12vw,3rem)}
+.callbtn{width:min(60vw,230px,34dvh)}
+img,video,canvas,svg{max-width:100%}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+@media (max-width:480px){
+  .caller main{padding-left:14px;padding-right:14px}
+  .caller h1{font-size:clamp(1.5rem,7.5vw,2rem)}
+  .caller .card{padding:12px}
+  .meters{gap:8px}
+  .row{gap:8px}
+  .wrap{padding:0 12px}
+}
+@media (max-height:600px){ /* short phones and landscape: keep the call controls on screen */
+  .caller main{justify-content:flex-start;padding-top:12px}
+  .callbtn{width:min(34vw,120px);margin:8px auto}
+  .big{font-size:2rem}
+}
+@media (min-width:1100px){.wrap{max-width:1100px}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}

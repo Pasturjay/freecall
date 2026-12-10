@@ -270,7 +270,7 @@ async function bizDetail(id, scroll = true) {
         <label for="dp">Plan</label><select id="dp">${planOpts(b.plan)}</select>
         <label class="check"><input type="checkbox" id="ds" ${b.suspended ? 'checked' : ''}> Suspend this call line (callers cannot reach it)</label></div>
       <div class="grow"><label for="dn">Private admin note</label><textarea id="dn" maxlength="1000">${esc(b.admin_note || '')}</textarea></div></div>
-    <p><button class="btn dark" id="dsave">Save changes</button> <a class="btn ghost" href="/${esc(b.slug)}" target="_blank" rel="noopener">Open call page</a></p>
+    <p><button class="btn dark" id="dsave">Save changes</button> <button type="button" class="btn small ghost" id="dexp">Set plan end date</button> <a class="btn ghost" href="/${esc(b.slug)}" target="_blank" rel="noopener">Open call page</a></p>
 
     <h3 style="margin-top:18px">Partnership and letter of intent</h3>
     <div class="row" style="align-items:flex-start"><div class="grow"><label for="pt">Type of organisation</label><select id="pt">${typeOpts(b.org_type)}</select></div>
@@ -358,6 +358,11 @@ async function bizDetail(id, scroll = true) {
     if ($('#dnm').value.trim() !== b.name) await api('admin_rename_business', { p_id: id, p_name: $('#dnm').value });
     await api('admin_set_business', { p_id: id, p_plan: $('#dp').value, p_suspended: $('#ds').checked, p_note: $('#dn').value });
     toast('Saved'); loadBiz(true); again();
+  };
+  $('#dexp').onclick = async () => {
+    const v = prompt('Days from today until this plan ends and the business returns to Free. Enter 0 for no end date.', '30');
+    if (v === null) return; const n = parseInt(v, 10); if (isNaN(n) || n < 0) return toast('Enter a number of days.', 4000);
+    await api('admin_set_plan_expiry', { p_id: id, p_days: n }); toast(n ? 'Plan ends in ' + n + ' days' : 'Plan end date removed'); loadBiz(true); again();
   };
   $$('[data-role]').forEach((x) => (x.onchange = async () => {
     const to = x.value;
@@ -550,6 +555,11 @@ async function settings() {
     <form id="ss" class="card" style="margin-top:16px"><h3>New sign-ups</h3>
       <label class="check"><input type="checkbox" id="so" ${st.signups_open ? 'checked' : ''}> Allow new businesses to be created</label><p class="muted">Turn off to pause growth, for example during a big update. Existing businesses keep working.</p><p><button class="btn dark">Save</button></p></form>`;
   $('#sa').onsubmit = async (e) => { e.preventDefault(); await api('admin_set_setting', { p_key: 'announcement', p_value: $('#an').value.trim() }); toast('Announcement saved'); };
+  const cap = await api('admin_beta_cap').catch(() => null);
+  if (cap) {
+    $('#panel').insertAdjacentHTML('beforeend', `<form id="sc" class="card" style="margin-top:16px"><h3>Beta limit</h3><p class="muted">Stops new businesses once this many exist. Now: ${cap.count} of ${cap.cap}. Raise it as your servers and plan allow (see SCALING.md).</p><label for="cp">Maximum businesses</label><input id="cp" type="number" min="1" max="1000000" value="${esc(cap.cap)}"><p><button class="btn dark">Save limit</button></p></form>`);
+    $('#sc').onsubmit = async (e) => { e.preventDefault(); await api('admin_set_setting', { p_key: 'max_businesses', p_value: Number($('#cp').value) }); toast('Limit saved'); settings(); };
+  }
   $('#ss').onsubmit = async (e) => { e.preventDefault(); await api('admin_set_setting', { p_key: 'signups_open', p_value: $('#so').checked }); toast('Saved'); };
 }
 

@@ -307,7 +307,7 @@ scripts/gen-vapid.mjs            makes the push keys
 
 ## 11. Plans, billing (Whop), locked-phone alerts and recording cleanup (migration 010)
 
-Also run `supabase/011_reserved_slugs.sql` (blocks page names such as `pricing` from being used as call links). See `ONBOARDING.md` for how to onboard each kind of customer.
+Also run `supabase/011_reserved_slugs.sql` and `supabase/012_bachs_expiry_beta_cap.sql` (blocks page names such as `pricing` from being used as call links). See `ONBOARDING.md` for how to onboard each kind of customer.
 
 Run `supabase/010_billing_push_retention.sql` in the Supabase SQL Editor (it is already inside `freecall-supabase-setup.sql` for new projects).
 
@@ -329,6 +329,18 @@ Edit the numbers in Admin, Plans. The owner sees usage and upgrade buttons in th
 4. A buyer who pays with the same email as their freecall.ng account gets the plan on their business within seconds. When the Whop membership ends, the business returns to Free. If no account matches the email, nothing changes and the webhook log shows the reason. Fix it in Admin, Businesses by setting the plan by hand.
 5. If you later add another product to the same Whop business, its events are ignored.
 6. Test with a Whop test or 100%-off checkout before announcing prices.
+
+**Pay with Bachs (second payment method, migration 012)**
+Customers can also pay 30 days at a time with Bachs (bank transfer, card, mobile money). Whop stays the monthly subscription option.
+1. In the Bachs dashboard open Developer Portal, API keys, and create a secret key. Start with a **sandbox** key (`sk_sandbox_...`). Give it the Create and charge payments, and Read payments scopes. Production keys only work after Bachs verifies your account.
+2. In Developer Portal, Webhook, Add destination: URL `https://YOUR-SITE/api/bachs-webhook`, subscribe to `collection.succeeded`. Copy its signing secret.
+3. In Cloudflare Pages add `BACHS_API_KEY` (secret), `BACHS_WEBHOOK_SECRET` (secret) and, if not set already, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`. Redeploy.
+4. Run `supabase/012_bachs_expiry_beta_cap.sql` in Supabase.
+5. Test in the sandbox: Account, tap a plan under "pay with Bachs", complete the sandbox payment, and the plan switches on within a minute. When it works, swap in the live key.
+6. Each payment adds 30 days. Paying again extends it. The nightly job (`/api/purge`) returns plans that ran out to Free. Admins can set an end date by hand under Businesses, Manage, "Set plan end date".
+7. Amounts are set on the server from the plans table. If a USD payment is lower than the plan price it is ignored.
+
+**Beta limit.** Admin, Settings, Beta limit caps the number of businesses. See `SCALING.md` for real limits and what it takes to grow.
 
 **Locked-phone alerts (Web Push)**
 1. Run `node scripts/gen-vapid.mjs`. Add `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (secret) to Cloudflare Pages. Optional `VAPID_SUBJECT` (for example `mailto:you@yourdomain`).
