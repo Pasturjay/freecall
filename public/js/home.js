@@ -29,14 +29,17 @@
   }
   function end(){
     clr();ed.textContent=sec?'Call lasted '+fmt(sec):'You left the queue';
-    set('end','Call ended');if(!rm)T(queue,2800);
+    set('end','Call ended');if(!rm)T(idle,2800);
   }
   ans.onclick=function(){if(S.dataset.s==='ring'){ans.classList.add('tap');talk()}};
   g('be').onclick=function(){if(S.dataset.s!=='end')end()};
   g('again').onclick=queue;
   g('bm').onclick=function(){var m=S.classList.toggle('muted');this.setAttribute('aria-pressed',m);g('cmt').textContent=m?'Mic muted':'Mic ready'};
   g('bs').onclick=function(){var m=this.getAttribute('aria-pressed')!=='true';this.setAttribute('aria-pressed',m);g('cst').textContent=m?'Earpiece':'Speaker'};
-  if(rm){talk()}else{queue();setInterval(function(){ms.textContent=26+Math.floor(Math.random()*26)},1700)}
+  function idle(){clr();set('idle','Tap Call free to start a simulated call')}
+  g('callfree').onclick=function(){if(rm){talk()}else{queue()}};
+  idle();
+  if(!rm)setInterval(function(){ms.textContent=26+Math.floor(Math.random()*26)},1700);
 
 
   /* desktop: scale the demo so the whole hero fits the screen without scrolling */

@@ -22,26 +22,29 @@
 
 <header><div class="wrap">
   <a class="logo" href="/"><span class="dot"></span>freecall.ng</a>
-  <nav class="nav" id="nav" aria-label="Main"><span class="hl"></span><a href="#how">How it works</a><a href="#features">Features</a><a href="#integrations">Integrations</a><a href="#faq">FAQ</a><a href="/pricing">Pricing</a><a href="/how-to-use">How to use</a><a href="/about">About</a></nav>
-  <div class="hr"><a class="si" href="/app">Sign in</a><button type="button" class="btn main sm hcta" data-open>Get early access</button>
+  <nav class="nav" id="nav" aria-label="Main"><span class="hl"></span><a class="cur" href="/">Product</a><a href="/pricing">Pricing</a><a href="/how-to-use">How to use</a><a href="#features">For teams</a><a href="/about">About</a></nav>
+  <div class="hr"><a class="si" href="/app">Sign in</a><button type="button" class="btn main sm hcta" data-open>Start free</button>
     <button type="button" class="mb" id="mb" aria-label="Menu" aria-expanded="false" aria-controls="menu"><svg viewBox="0 0 24 24"><path class="o" d="M4 8h16M4 16h16"/><path class="c" d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 </div>
-<div class="menu" id="menu"><a href="#how">How it works</a><a href="#features">Features</a><a href="#integrations">Integrations</a><a href="#faq">FAQ</a><a href="/pricing">Pricing</a><a href="/how-to-use">How to use</a><a href="/about">About</a><a href="/contact">Contact</a><a href="/app">Sign in</a><button type="button" class="btn main" data-open>Get early access</button></div></header>
+<div class="menu" id="menu"><a href="/">Product</a><a href="/pricing">Pricing</a><a href="/how-to-use">How to use</a><a href="#features">For teams</a><a href="/about">About</a><a href="/contact">Contact</a><a href="/app">Sign in</a><button type="button" class="btn main" data-open>Get early access</button></div></header>
 
 <main>
 <section class="hero" id="hero"><div class="wrap">
   <div>
-    <h1>Customers call you free.<span>You never miss a call.</span></h1>
-    <p class="lead">Share a link or QR code. Customers tap it and talk to your business over the internet, with no app and no airtime. Your whole team answers from their phones.</p>
-    <div class="row"><button type="button" class="btn main" data-open>Get early access</button><a id="demo" class="btn hidden" href="#">Try a demo call</a></div>
+    <p class="badge"><i></i>Free internet calls for Nigerian businesses</p>
+    <h1>Let customers call your business <b class="y">free.</b></h1>
+    <p class="lead">One link or QR code. No app, no airtime, no missed calls.</p>
+    <div class="row"><button type="button" class="btn main" data-open>Start free</button><a class="btn" href="#how">See how it works</a><a id="demo" class="btn hidden" href="#">Try a demo call</a></div>
     <p class="note">Works in any phone browser. Invites go out in small batches.</p>
   </div>
 
   <div class="demo">
-   <div class="devices" id="stage" data-s="queue" role="group" aria-label="Interactive call demo">
+   <div class="devices" id="stage" data-s="idle" role="group" aria-label="Interactive call demo">
     <div class="phone"><div class="screen">
       <div class="top"><span class="lk"><svg class="ic" viewBox="0 0 24 24"><use href="#lock"/></svg>freecall.ng/mama-put</span><span class="sig" aria-hidden="true"><i style="height:4px"></i><i style="height:7px"></i><i style="height:9px"></i><i style="height:12px"></i></span></div>
       <div class="views">
+        <div class="v v-idle"><div class="av">M</div><b>Mama Put Kitchen</b><small>Hi! Tap below to talk to us.</small><em class="chip on-chip"><i></i>3 agents online</em>
+          <button type="button" class="callfree" id="callfree"><svg class="ic" viewBox="0 0 24 24"><use href="#phone"/></svg>Call free</button></div>
         <div class="v v-queue"><small>You are number</small>
           <div class="ringbox"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="rt" cx="60" cy="60" r="52"/><circle class="rp" id="rp" cx="60" cy="60" r="52"/></svg><b id="num">5</b></div>
           <b>in the queue</b><small id="eta">About 100 sec</small><em class="chip">Please keep this page open</em></div>
@@ -57,6 +60,7 @@
     <div class="agent">
       <div class="ah"><span>Agent app</span><span class="live">3 online</span></div>
       <div class="ab">
+        <div class="a a-idle"><strong>Waiting for calls</strong><small>3 agents online</small></div>
         <div class="a a-queue"><strong id="wait">5 callers waiting</strong><small>Next call comes from your Instagram bio</small></div>
         <div class="a a-ring"><strong>Incoming call</strong><small>Ringing you and 2 others</small><button class="ans" id="ans">Answer</button></div>
         <div class="a a-talk"><strong>On call <span id="t2">00:00</span></strong><small>Recording with consent</small></div>

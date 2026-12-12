@@ -272,3 +272,18 @@ dialog[open]{animation:pop .3s cubic-bezier(.2,.8,.2,1)}
 /* company line in footer */
 .fco{margin:0;color:var(--mute);font-size:.88rem}
 .fg .logo{color:var(--ink)}
+
+/* landing refresh: badge, headline accent, nav current, idle "Call free" state */
+.badge{display:inline-flex;align-items:center;gap:9px;margin:0 0 22px;padding:.5em 1em;border:1px solid var(--line);border-radius:999px;background:var(--glass);font-size:.9rem;font-weight:500;color:#D5D9E8}
+.badge i{width:7px;height:7px;border-radius:50%;background:var(--g)}
+h1 .y{color:var(--y);font-weight:inherit}
+.nav a.cur{background:rgba(255,255,255,.08);color:#fff}
+.v-idle .av{width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#FFB800,#F57C00);color:#17140F;border:0;font-size:1.3rem}
+.v-idle b{font-size:1.05rem}
+.on-chip i{width:7px;height:7px;border-radius:50%;background:var(--g)}
+.callfree{margin-top:12px;width:104px;height:104px;border-radius:50%;border:0;background:var(--y);color:#17140F;font:800 .95rem var(--f);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;box-shadow:0 0 0 10px rgba(245,184,0,.12),0 0 0 22px rgba(245,184,0,.06);transition:transform .2s}
+.callfree:hover{transform:scale(1.04)}
+.callfree:focus-visible{outline:2px solid #fff;outline-offset:4px}
+.callfree .ic{width:26px;height:26px}
+[data-s=idle] .v-idle,[data-s=idle] .a-idle{opacity:1;visibility:visible;transform:none}
+[data-s=idle] .c3,[data-s=idle] .ctl{visibility:hidden}
