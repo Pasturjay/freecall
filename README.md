@@ -4,6 +4,50 @@
 
 Runs on **free platforms only** until you land your first paying customer.
 
+## START HERE (connect everything in about 45 minutes)
+
+Do these in order. Tick each box. Details for each step are further down; this list is the whole job.
+
+**A. Database (Supabase)**
+- [ ] New project, then SQL Editor, paste all of `supabase/freecall-supabase-setup.sql`, Run. (It already includes migrations 002 to 012.)
+- [ ] Already have a database? Run only the files you have not run, each in its own query: `010_billing_push_retention.sql`, `011_reserved_slugs.sql`, `012_bachs_expiry_beta_cap.sql`.
+- [ ] Authentication, URL Configuration: Site URL is your live address, add `https://YOUR-SITE/app` and `https://YOUR-SITE/admin` as redirect URLs.
+- [ ] Make yourself admin (section 4): sign up in `/app`, then run the `platform_admins` SQL with your email.
+
+**B. Website keys (GitHub, then Cloudflare Pages)**
+- [ ] Copy `public/config.example.js` to `public/config.js`, paste your Supabase **Project URL** and **anon public** key. Never paste the service_role key here.
+- [ ] Push to GitHub (section 6). Cloudflare Pages deploys by itself. Build command empty, output directory `public`.
+
+**C. Cloudflare Pages, Settings, Variables and Secrets** (then Retry deployment)
+
+| Name | Where it comes from | Needed for |
+| --- | --- | --- |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY` | Supabase, Project Settings, API | everything server-side |
+| `SUPABASE_SERVICE_ROLE_KEY` (secret) | same page | security log, push, billing, cleanup |
+| `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` (secret) | Cloudflare, Realtime, TURN | calls on mobile networks |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (secret) | run `node scripts/gen-vapid.mjs` | ringing a locked phone |
+| `WHOP_WEBHOOK_SECRET` (secret) | Whop, Developer, Webhooks | Whop plans switch on |
+| `BACHS_API_KEY` (secret), `BACHS_WEBHOOK_SECRET` (secret) | Bachs, Developer Portal | pay with Bachs |
+| `CRON_SECRET` (secret) | any long random text | nightly cleanup |
+| `ANTHROPIC_API_KEY` (optional) | Anthropic | AI helper for agents |
+
+**D. Outside services**
+- [ ] Whop: Developer, Webhooks, add `https://YOUR-SITE/api/whop-webhook`, events `membership.activated` and `membership.deactivated`.
+- [ ] Bachs: Developer Portal, Webhook, add `https://YOUR-SITE/api/bachs-webhook`, event `collection.succeeded`. Start with a sandbox key.
+- [ ] GitHub, Settings, Secrets and variables, Actions: add `SITE_URL` (your site) and `CRON_SECRET` (same as Cloudflare), plus `SUPABASE_URL` and `SUPABASE_ANON_KEY` for the keep-alive.
+- [ ] Cloudflare dashboard protections from the Security section below (rate limit `/api/ice`, Bot Fight Mode).
+
+**E. Test before inviting anyone** (section 7 has the full list)
+- [ ] Two phones: call, answer, talk both ways, lock one phone for 10 seconds and come back. You should see a yellow notice on the other phone while it is away, and sound returns when it is back.
+- [ ] Open `/app` on an older phone: the menu button (three lines, top left) must open the menu.
+- [ ] Buy Starter on Whop (or a Bachs sandbox payment) with the owner's email. The plan switches within a minute.
+- [ ] Admin: `/admin` opens, Businesses, Settings (Beta limit), Security all load.
+
+**What changed in this version:** calls recover when someone leaves the screen (see "Leaving the screen" below), the menu works on older phones, and the caller screen is simpler. Nothing else was removed.
+
+## Leaving the screen during a call
+Phones switch the microphone off while a page is hidden or the screen is locked. A website cannot stop that, so freecall now does three things. It keeps the screen awake during a call. It tells the other person with a yellow notice ("they switched away, you cannot hear them, sound returns when they come back"). And when the person returns it gets a fresh microphone and restarts the sound by itself. For the most reliable calls, agents should keep freecall open on screen. A locked phone can still ring (push alerts), but to talk the agent should open the app and stay on it.
+
 ## Contents
 
 1. [How it is built](#1-how-it-is-built)

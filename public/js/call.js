@@ -1,5 +1,5 @@
 // Customer-facing call page: freecall.ng/<slug>
-import { sb, cfg, configured, $, esc, fmtDur, clientKey, isInAppBrowser, pickAudioMime, extForMime, configMissingHTML, playRemote, primeAudio } from './lib.js';
+import { sb, cfg, configured, $, esc, fmtDur, clientKey, isInAppBrowser, pickAudioMime, extForMime, configMissingHTML, playRemote, primeAudio, banner } from './lib.js';
 import { createCallerAssist } from './caller-assist.js';
 import { CallPeer } from './rtc.js';
 
@@ -50,15 +50,15 @@ function showHome() {
   const open = isOpenNow(biz);
   const avail = agentsOnline > 0;
   render(`
-    <h1>${esc(biz.name)}</h1>
-    <p>${esc(biz.greeting)}</p>
+    <div class="who"><div class="av" aria-hidden="true">${esc((biz.name || '?').trim().charAt(0).toUpperCase())}</div>
+      <h1>${esc(biz.name)}</h1><p class="greet">${esc(biz.greeting)}</p></div>
     <p id="avail">${open
-      ? (avail ? '<span class="pill go">Agents online</span>' : '<span class="pill">All agents may be busy. You can wait in line.</span>')
+      ? (avail ? '<span class="pill go">Agents online</span>' : '<span class="pill">Agents may be busy. You can wait in line.</span>')
       : '<span class="pill stop">Closed right now</span>'}</p>
     ${open ? `<button class="callbtn" id="callBtn" aria-label="Call ${esc(biz.name)} free">${PHONE}<span>Call free</span></button>
-    <p class="muted" style="margin:0 auto 10px">Uses your internet data, not airtime. About 1 to 2 MB for a 5 minute call.</p>` : ''}
-    <p><button class="btn ghost small" id="msgBtn">${open ? 'Prefer to leave a message?' : 'Leave a message'}</button></p>
-    <p class="muted" style="font-size:.8rem;margin:14px auto 0">Not for emergencies. If someone is in danger, call your local emergency number.</p>`);
+    <p class="fine">No app. No airtime. A 5 minute call uses about 1 to 2 MB of data.</p>` : ''}
+    <p><button class="linkbtn" id="msgBtn">${open ? 'Prefer to leave a message?' : 'Leave a message'}</button></p>
+    <p class="fine emerg">Not for emergencies. If someone is in danger, call your local emergency number.</p>`);
   const cb = $('#callBtn'); if (cb) cb.onclick = beforeCall;
   $('#msgBtn').onclick = showMessageForm;
 }
@@ -108,6 +108,7 @@ async function startCall(consent) {
       onState: (st) => { if (st === 'connected') onConnected(); else if (st === 'failed' || st === 'lost') finish('The connection dropped. You can call again.', false); },
       onHangup: () => finish('The agent ended the call.', true),
       onStats: (st) => callStats(st),
+      onPeerAway: (on) => banner('fc-away', on ? 'The agent switched away for a moment, so you cannot hear them. Please wait, the sound comes back when they return.' : ''),
       onCtl: (m) => assist && assist.onCtl(m),
     });
     await peer.start();
@@ -122,11 +123,11 @@ async function startCall(consent) {
 
 function showWaiting() {
   started = Date.now();
-  render(`<h1>Please hold</h1>
-    <div class="card" style="text-align:center"><div class="big" id="pos">…</div><p id="status" style="margin:0">Finding an agent</p></div>
-    <p class="muted" id="waited" style="margin-top:12px"></p>
-    <p><button class="btn stop" id="cancel">Cancel</button></p>
-    <p id="vmOffer" class="hidden"><button class="btn ghost small" id="msgBtn">Taking long? Leave a message instead</button></p>`);
+  render(`<div class="who sm"><div class="av" aria-hidden="true">${esc((biz.name || '?').trim().charAt(0).toUpperCase())}</div><div><b>${esc(biz.name)}</b><small>Please hold</small></div></div>
+    <div class="wait"><div class="pulse" aria-hidden="true"><i></i><i></i><i></i></div><div class="big" id="pos">…</div><p id="status" class="fine">Finding an agent</p></div>
+    <p class="fine" id="waited"></p>
+    <p><button class="btn stop" id="cancel">Cancel call</button></p>
+    <p id="vmOffer" class="hidden"><button class="linkbtn" id="msgBtn">Taking long? Leave a message instead</button></p>`);
   $('#cancel').onclick = () => finish('Call cancelled.', false);
   tickTimer = setInterval(() => {
     const w = Math.round((Date.now() - started) / 1000);
@@ -159,13 +160,16 @@ function onConnected() {
   if ($('#talk')) return;
   clearInterval(tickTimer);
   const t0 = Date.now();
-  render(`<h1>You're connected</h1><div class="card" style="text-align:center"><div class="big" id="talk">0:00</div><p style="margin:0">Speak normally. The agent can hear you.</p></div>
+  render(`<div class="who sm"><div class="av" aria-hidden="true">${esc((biz.name || '?').trim().charAt(0).toUpperCase())}</div><div><b>${esc(biz.name)}</b><small>You're connected</small></div></div>
+    <div class="timer" id="talk" aria-live="off">0:00</div>
+    <p class="fine">Speak normally. The agent can hear you.</p>
     <div class="meters"><div><small>Agent</small><div class="lv" id="lvR"><i></i></div></div><div><small>You</small><div class="lv" id="lvL"><i></i></div></div></div><p class="warn2 hidden" id="aWarn"></p>
-    <p style="margin-top:16px"><button class="btn" id="mute">Mute</button> <button class="btn stop" id="hang">End call</button></p>
+    <div class="ctl"><button class="rbtn" id="mute" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0M12 19v4"/></svg><span>Mute</span></button>
+      <button class="rbtn endb" id="hang"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85a.99.99 0 0 1-1.4-.01L.29 13.08a1 1 0 0 1 0-1.41C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67a1 1 0 0 1 0 1.41l-2.48 2.48a.99.99 0 0 1-1.4.01 11.3 11.3 0 0 0-2.66-1.85.99.99 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg><span>End call</span></button></div>
     ${assist.html()}`);
   tickTimer = setInterval(() => { if ($('#talk')) $('#talk').textContent = fmtDur((Date.now() - t0) / 1000); }, 1000);
   let muted = false;
-  $('#mute').onclick = () => { muted = !muted; peer.setMuted(muted); $('#mute').textContent = muted ? 'Unmute' : 'Mute'; };
+  $('#mute').onclick = () => { muted = !muted; peer.setMuted(muted); $('#mute span').textContent = muted ? 'Unmute' : 'Mute'; $('#mute').classList.toggle('on', muted); $('#mute').setAttribute('aria-pressed', String(muted)); };
   $('#hang').onclick = () => finish('Call ended.', true);
   assist.mount();
 }

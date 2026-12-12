@@ -1,7 +1,7 @@
 // WebRTC call between a customer and an agent. Signalling goes over Supabase Realtime Broadcast.
 // Besides voice, one data channel carries: audio health reports, guide steps, screen-view requests and screenshots.
 // Screen sharing is view only: the customer sends video, the agent only receives it and can never control anything.
-import { sb, getIceServers } from './lib.js';
+import { sb, getIceServers, banner, retryPlay } from './lib.js';
 
 const now = () => Date.now();
 const defaultPlaying = () => { const a = typeof document !== 'undefined' && document.getElementById('remote'); return a ? !a.paused && !!a.srcObject : true; };
@@ -37,8 +37,8 @@ function readStats(report, prev) {
 }
 
 export class CallPeer {
-  constructor({ callId, role, localStream, onRemoteStream, onState, onHangup, onStats, onVideo, onCtl, isPlaying }) {
-    Object.assign(this, { callId, role, localStream, onRemoteStream, onState, onHangup, onStats, onVideo, onCtl });
+  constructor({ callId, role, localStream, onRemoteStream, onState, onHangup, onStats, onVideo, onCtl, isPlaying, onPeerAway }) {
+    Object.assign(this, { callId, role, localStream, onRemoteStream, onState, onHangup, onStats, onVideo, onCtl, onPeerAway });
     this.isPlaying = isPlaying || defaultPlaying;
     this.pc = null; this.ch = null; this.dc = null; this.pending = []; this.readyTimer = null; this.lostTimer = null; this.closed = false;
     this.statsTimer = null; this.prev = {}; this.neg = false; this.negAgain = null; this.triedRestart = false;
@@ -61,6 +61,7 @@ export class CallPeer {
         else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') { clearTimeout(t); reject(new Error('Could not reach the call server.')); }
       });
     });
+    this.installLifecycle();
     if (this.role === 'agent') {
       this.send({ t: 'ready' });
       this.readyTimer = setInterval(() => this.send({ t: 'ready' }), 1500);
@@ -86,7 +87,7 @@ export class CallPeer {
     pc.onconnectionstatechange = () => {
       const s = pc.connectionState;
       clearTimeout(this.lostTimer);
-      if (s === 'connected') { this.connectedAt = this.connectedAt || now(); this.onState && this.onState('connected'); this.startStats(); }
+      if (s === 'connected') { this.connectedAt = this.connectedAt || now(); this.onState && this.onState('connected'); this.startStats(); this.holdScreen(); this.mediaSession(); }
       else if (s === 'disconnected') {
         this.lostTimer = setTimeout(() => { this.kickRestart(); this.lostTimer = setTimeout(() => this.onState && this.onState('lost'), 10000); }, 3000);
       } else if (s === 'failed') {
@@ -127,6 +128,7 @@ export class CallPeer {
   handle(m) {
     if (!m || !m.k) return;
     if (m.k === 'hs') { this.remote = { ...m, t: now() }; this.judge(); return; }
+    if (m.k === 'away') { this.peerAway = !!m.on; this.onPeerAway && this.onPeerAway(!!m.on); return; }
     if (m.k === 'reneg') { if (this.role === 'customer') this.renegotiate({ iceRestart: true }); return; }
     if (m.k === 'img') {
       const e = this.imgs[m.id] || (this.imgs[m.id] = { parts: [], got: 0, n: m.n, m: m.m });
@@ -251,6 +253,7 @@ export class CallPeer {
     if (inL != null) this.maxIn = Math.max(this.maxIn, inL);
     if (outL != null) { this.maxOut = Math.max(this.maxOut, outL); this.outPeak = Math.max(this.outPeak, outL); }
     this.tick++;
+    if (this.tick % 6 === 0 && !document.hidden) this.ensureMic(); // every 3 seconds while visible
     if (this.tick % 2 === 0) { // once a second
       this.ctl({ k: 'hs', i: +this.maxIn.toFixed(3), o: +this.maxOut.toFixed(3), p: !!this.isPlaying(), rx: receiving });
       this.mine = { i: this.maxIn, o: this.maxOut }; this.maxIn = 0; this.maxOut = 0;
@@ -277,11 +280,74 @@ export class CallPeer {
     for (const k of ['theyCannotHear', 'weCannotHear', 'theyBlocked']) if (this.flags[k]) this.ever[k] = true;
   }
 
+
+  // ---- leaving the screen: keep sound working, tell the other person, recover when we come back ----
+  // Phones switch the microphone off while a page is hidden or the screen is locked, and some leave it dead afterwards.
+  // So: (1) keep the screen awake, (2) tell the other side we stepped away, (3) get a fresh microphone on return.
+  installLifecycle() {
+    if (this.lifeOn || typeof document === 'undefined') return;
+    this.lifeOn = true;
+    this.onVis = () => this.visibilityChanged();
+    document.addEventListener('visibilitychange', this.onVis);
+    window.addEventListener('pageshow', this.onVis);
+    window.addEventListener('focus', this.onVis);
+  }
+  visibilityChanged() {
+    if (this.closed) return;
+    const hidden = document.hidden;
+    this.ctl({ k: 'away', on: hidden });
+    if (!hidden) {
+      this.holdScreen();
+      this.ensureMic();
+      retryPlay(); // the other person's voice may have been paused while we were away
+      this.kickIfDead();
+    }
+  }
+  kickIfDead() { // after a long absence the network path may have gone stale
+    const pc = this.pc; if (!pc || this.closed) return;
+    if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed' || pc.iceConnectionState === 'disconnected') this.kickRestart();
+  }
+  async ensureMic() {
+    if (this.fixingMic || this.closed) return;
+    const t = this.localStream && this.localStream.getAudioTracks()[0];
+    if (t && t.readyState === 'live' && !t.muted) { banner('fc-mic', ''); return; }
+    this.fixingMic = true;
+    try {
+      const userMuted = !!t && !t.enabled;
+      const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+      if (userMuted) s.getAudioTracks().forEach((x) => { x.enabled = false; });
+      await this.replaceMic(s);
+      banner('fc-mic', '');
+    } catch {
+      banner('fc-mic', 'Your microphone is off. Tap here to turn it back on.', () => { this.ensureMic(); });
+    } finally { this.fixingMic = false; }
+  }
+  async holdScreen() {
+    try {
+      if (!('wakeLock' in navigator) || this.closed || document.hidden) return;
+      if (this.wake && !this.wake.released) return;
+      this.wake = await navigator.wakeLock.request('screen');
+    } catch { /* not allowed on this phone: nothing to do */ }
+  }
+  mediaSession() {
+    try {
+      if (!('mediaSession' in navigator)) return;
+      navigator.mediaSession.metadata = new MediaMetadata({ title: 'freecall call in progress', artist: 'freecall.ng' });
+      navigator.mediaSession.playbackState = 'playing';
+      navigator.mediaSession.setActionHandler('pause', () => { retryPlay(); });
+      navigator.mediaSession.setActionHandler('play', () => { retryPlay(); });
+    } catch { /* optional */ }
+  }
+
   close(notify = true) {
     if (this.closed) return;
     if (notify) this.send({ t: 'bye' });
     this.closed = true;
     clearInterval(this.readyTimer); clearTimeout(this.lostTimer); clearInterval(this.statsTimer);
+    if (this.lifeOn) { document.removeEventListener('visibilitychange', this.onVis); window.removeEventListener('pageshow', this.onVis); window.removeEventListener('focus', this.onVis); this.lifeOn = false; }
+    try { this.wake && this.wake.release(); } catch { /* ignore */ }
+    banner('fc-away', ''); banner('fc-mic', '');
+    try { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'none'; } catch { /* ignore */ }
     try { this.shareStream && this.shareStream.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
     try { this.dc && this.dc.close(); } catch { /* ignore */ }
     try { this.pc && this.pc.close(); } catch { /* ignore */ }

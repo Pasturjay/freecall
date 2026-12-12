@@ -20,7 +20,7 @@ const num = (v) => (v === '' || v == null ? null : Number(v));
 const val = (v) => (v == null ? '' : v);
 function csv(name, rows) {
   if (!rows.length) return toast('Nothing to export');
-  const keys = Object.keys(rows[0]), q = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const keys = Object.keys(rows[0]), q = (v) => '"' + String((v == null ? '' : v)).replace(/"/g, '""') + '"';
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([[keys.join(','), ...rows.map((r) => keys.map((k) => q(r[k])).join(','))].join('\n')], { type: 'text/csv' }));
   a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -61,6 +61,7 @@ async function boot() {
   route();
 }
 async function route() {
+  root.classList.remove('shell');
   if (!session) return renderAuth(root, authOpts, 'in');
   const { data: ok } = await sb.rpc('is_platform_admin');
   if (!ok) { report('admin.denied', { where: 'admin' }); return denied(); }
@@ -164,7 +165,7 @@ async function overview() {
 let lastFeedAt = '';
 function paintLive(lv, first) {
   if (!$('#hero')) return;
-  const prev = first ? {} : { waiting: Number(($('#hero [data-k=waiting]') || {}).dataset?.n), active: Number(($('#hero [data-k=active]') || {}).dataset?.n) };
+  const prev = first ? {} : { waiting: Number(((($('#hero [data-k=waiting]') || {}).dataset) || {}).n), active: Number(((($('#hero [data-k=active]') || {}).dataset) || {}).n) };
   const cell = (k, label, n, cls) => `<div class="big4 ${cls || ''}" data-cell="${k}"><small>${label}</small><b><span data-k="${k}" data-n="${n}" data-from="${first ? 0 : (($('#hero [data-k=' + k + ']') || {}).dataset || {}).n || 0}">0</span></b></div>`;
   $('#hero').innerHTML = cell('waiting', 'Ringing now', lv.waiting, lv.waiting ? 'hot' : '') + cell('active', 'On a call now', lv.active, lv.active ? 'on' : '') + cell('today', 'Calls today', lv.calls_today) + cell('ans', 'Answered today', lv.answered_today) + cell('msg', 'New messages', lv.messages_new);
   $$('#hero [data-n]').forEach(countUp);
@@ -408,7 +409,7 @@ async function traction() {
       <button class="btn small" id="trcsv">Export CSV</button><button class="btn dark small" id="trpdf">Print or save as PDF</button></div></div><div id="trbody" style="margin-top:14px"><p class="muted">Loading…</p></div>`;
   $('#trp').onchange = () => { trPeriod = $('#trp').value; loadTraction(); };
   $('#trt').onchange = () => { trType = $('#trt').value; loadTraction(); };
-  $('#trcsv').onclick = () => trData && csv('traction-' + todayISO() + '.csv', trData.rows.map((r) => ({ organisation: r.name, type: typeName(r.org_type), sector: r.sector || '', state: r.state || '', lga: r.lga || '', stage: stageName(r.stage), joined: String(r.created_at).slice(0, 10), pilot_started: r.pilot_started_on || '', weeks_in_pilot: weeksSince(r.pilot_started_on), calls: r.calls, answered: r.answered, minutes: r.minutes, voicemails: r.voicemails, callback_requests: r.callbacks, average_rating: r.avg_rating ?? '', last_call: r.last_call ? String(r.last_call).slice(0, 10) : '' })));
+  $('#trcsv').onclick = () => trData && csv('traction-' + todayISO() + '.csv', trData.rows.map((r) => ({ organisation: r.name, type: typeName(r.org_type), sector: r.sector || '', state: r.state || '', lga: r.lga || '', stage: stageName(r.stage), joined: String(r.created_at).slice(0, 10), pilot_started: r.pilot_started_on || '', weeks_in_pilot: weeksSince(r.pilot_started_on), calls: r.calls, answered: r.answered, minutes: r.minutes, voicemails: r.voicemails, callback_requests: r.callbacks, average_rating: (r.avg_rating == null ? '' : r.avg_rating), last_call: r.last_call ? String(r.last_call).slice(0, 10) : '' })));
   $('#trpdf').onclick = () => print();
   loadTraction();
 }
@@ -421,13 +422,13 @@ async function loadTraction() {
     <div class="rep-head"><h2 style="margin:0">freecall.ng traction report</h2><p class="muted" style="margin:.2em 0 0">${esc(periodLabel[trPeriod])}${trType ? ' · ' + esc(typeName(trType)) + ' only' : ''} · generated ${esc(new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }))} · Fecund Integrated Technology Limited</p></div>
     <div class="kpis" style="margin-top:14px">${kpi(t.orgs, 'organisations on the platform')}${kpi(t.orgs_active, 'using it in this period')}${kpi(t.ngos, 'NGOs')}${kpi(t.loi_received, 'letters of intent received')}
       ${kpi(t.calls, 'calls made')}${kpi(t.answered, 'calls answered')}${kpi(rate, 'answer rate', '%')}${kpi(t.minutes, 'minutes of conversation')}
-      ${kpi(Number(t.voicemails) + Number(t.callbacks), 'voicemails and callback requests')}<div class="kpi"><b>${t.avg_rating ?? '–'}</b>average rating${t.ratings ? ' (' + t.ratings + ' ratings)' : ''}</div></div>
+      ${kpi(Number(t.voicemails) + Number(t.callbacks), 'voicemails and callback requests')}<div class="kpi"><b>${(t.avg_rating == null ? '–' : t.avg_rating)}</b>average rating${t.ratings ? ' (' + t.ratings + ' ratings)' : ''}</div></div>
     ${as.records ? `<h3>Guided support</h3><div class="kpis">${kpi(as.records, 'calls with a record')}${kpi(as.resolved, 'resolved on the call')}${kpi(as.records ? Math.round((as.resolved / as.records) * 100) : 0, 'resolved rate', '%')}${kpi(as.screen_assisted, 'solved with screen or screenshot view')}${kpi(as.escalated, 'escalated')}${kpi(as.follow_up, 'need follow-up')}</div>
       ${as.by_category.length ? `<div class="lb" style="margin-bottom:14px">${as.by_category.map((c) => `<div><span><b>${esc(c.category)}</b></span><em>${c.n} calls · ${c.resolved} resolved</em></div>`).join('')}</div>` : ''}` : ''}
     ${t.monthly.length ? `<h3>Calls per month</h3><div class="chart" role="img" aria-label="Calls per month">${t.monthly.map((m) => `<div class="col" title="${esc(m.m)}: ${m.calls}"><i style="height:${(m.calls / mmax) * 100}%"></i><span>${esc(m.m.slice(0, 3))}</span></div>`).join('')}</div>` : ''}
     <div class="grid2" style="margin-top:16px"><div class="glass"><h3>By type of organisation</h3><div class="lb">${t.by_type.map((x) => `<div><span><b>${esc(typeName(x.type === 'unset' ? '' : x.type))}</b></span><em>${x.orgs} organisations · ${x.calls || 0} calls</em></div>`).join('') || '<span class="muted">None.</span>'}</div></div>
       <div class="glass"><h3>By state</h3><div class="lb">${t.by_state.map((x) => `<div><span><b>${esc(x.state === 'unset' ? 'State not set' : x.state)}</b></span><em>${x.orgs} organisations · ${x.calls || 0} calls</em></div>`).join('') || '<span class="muted">None.</span>'}</div></div></div>
-    <h3>Organisations</h3><div class="scroll"><table class="tbl"><thead><tr><th>Organisation</th><th>Type</th><th>State</th><th>Stage</th><th>Weeks in pilot</th><th>Calls</th><th>Answered</th><th>Minutes</th><th>Messages</th><th>Rating</th></tr></thead><tbody>${t.rows.map((r) => `<tr><td><b>${esc(r.name)}</b></td><td>${esc(typeName(r.org_type))}</td><td>${esc(r.state || '')}</td><td>${esc(stageName(r.stage))}</td><td>${weeksSince(r.pilot_started_on)}</td><td>${r.calls}</td><td>${r.answered}</td><td>${r.minutes}</td><td>${Number(r.voicemails) + Number(r.callbacks)}</td><td>${r.avg_rating ?? ''}</td></tr>`).join('') || '<tr><td colspan="10">No organisations match.</td></tr>'}</tbody></table></div>
+    <h3>Organisations</h3><div class="scroll"><table class="tbl"><thead><tr><th>Organisation</th><th>Type</th><th>State</th><th>Stage</th><th>Weeks in pilot</th><th>Calls</th><th>Answered</th><th>Minutes</th><th>Messages</th><th>Rating</th></tr></thead><tbody>${t.rows.map((r) => `<tr><td><b>${esc(r.name)}</b></td><td>${esc(typeName(r.org_type))}</td><td>${esc(r.state || '')}</td><td>${esc(stageName(r.stage))}</td><td>${weeksSince(r.pilot_started_on)}</td><td>${r.calls}</td><td>${r.answered}</td><td>${r.minutes}</td><td>${Number(r.voicemails) + Number(r.callbacks)}</td><td>${(r.avg_rating == null ? '' : r.avg_rating)}</td></tr>`).join('') || '<tr><td colspan="10">No organisations match.</td></tr>'}</tbody></table></div>
     <p class="muted" style="margin-top:12px;font-size:.85rem">Method: figures come straight from the freecall.ng database. ${t.excluded} test or internal account${t.excluded === 1 ? ' is' : 's are'} not counted. "Using it" means at least one call in the period. Messages are voicemails plus callback requests left by callers.</p></div>`;
   $$('#trbody .kpi [data-n]').forEach(countUp);
 }

@@ -8,7 +8,7 @@ export const sb = configured && window.supabase
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const esc = (s) => String((s == null ? '' : s)).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export function fmtDur(sec) {
   sec = Math.max(0, Math.round(sec || 0));
@@ -77,6 +77,14 @@ export function startRinger() {
 }
 export function stopRinger() { if (ringTimer) { clearInterval(ringTimer); ringTimer = null; } }
 
+// A small message pinned to the top of the screen (used when the other person leaves the screen, or our mic stops).
+export function banner(id, text, onTap) {
+  let b = document.getElementById(id);
+  if (!text) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('div'); b.id = id; b.className = 'peerbanner'; b.setAttribute('role', 'status'); document.body.appendChild(b); }
+  b.textContent = text; b.onclick = onTap || null; b.style.cursor = onTap ? 'pointer' : 'default';
+}
+
 export function pickAudioMime() {
   const opts = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
   if (!window.MediaRecorder) return '';
@@ -116,8 +124,17 @@ export function retryPlay() {
   const p = a.play();
   if (p && p.then) p.then(hideSnd).catch(showSnd);
 }
+let audioHooked = false;
+// Phones pause the audio element when the screen locks or the app is hidden. Start it again by itself when we are back.
+function hookAudio(a) {
+  if (audioHooked) return; audioHooked = true;
+  a.addEventListener('pause', () => { if (lastStream && lastStream.active && !document.hidden) setTimeout(retryPlay, 150); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && lastStream && lastStream.active) retryPlay(); });
+  window.addEventListener('pageshow', () => { if (lastStream && lastStream.active) retryPlay(); });
+}
 export async function playRemote(stream) {
   const a = document.getElementById('remote'); if (!a) return false;
+  hookAudio(a);
   lastStream = stream;
   try { a.pause(); a.removeAttribute('src'); } catch { /* ignore */ }
   a.srcObject = stream; a.muted = false; a.volume = 1;
@@ -183,8 +200,9 @@ export function levelMeter(stream, onLevel) {
 
 // ---- Dashboard menu: left sidebar on wide screens, header button + slide-in drawer on phones ----
 export function initNav(root) {
-  const bar = root.querySelector('.bar .wrap'); if (!bar || root.dataset.nav) return;
-  root.dataset.nav = '1';
+  const bar = root.querySelector('.bar .wrap'); if (!bar) return;
+  root.classList.add('shell'); // old phones cannot use CSS :has(), so the layout hangs off this class
+  if (root.querySelector('.bar .burger')) return; // a re-render replaced the page, so add the menu button only when it is missing
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'burger'; b.setAttribute('aria-label', 'Open menu'); b.setAttribute('aria-expanded', 'false');
   b.innerHTML = '<i></i><i></i><i></i>';

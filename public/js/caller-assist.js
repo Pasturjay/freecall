@@ -9,11 +9,11 @@ export function createCallerAssist(getPeer) {
   const html = () => `
   <div class="as-card hidden" id="csSteps"><b id="csTitle">Steps from the agent</b><ol class="csteps" id="csList"></ol><small class="muted">Tick each step when you finish it.</small></div>
   <div class="as-card hidden" id="csAsk"></div>
-  <div class="as-card" id="csShare"><b>Show the agent your screen</b>
+  <details class="as-card" id="csShare"><summary><b>Share your screen or send a photo</b></summary>
     <p class="muted" style="margin:.3em 0 8px">The agent can only look. They cannot click, type or control anything on your device, and nothing is recorded. You can stop at any time. Before you start, close anything that shows your PIN, password, one-time code or card number.</p>
     <div class="row">${can ? '<button class="btn" id="csGo">Share my screen</button>' : ''}<label class="btn ${can ? 'ghost' : ''}" style="cursor:pointer">Send a screenshot or photo<input id="csFile" type="file" accept="image/*" class="sr"></label></div>
     ${can ? '' : '<p class="muted" style="margin:8px 0 0">Phones cannot share the screen from a browser. Take a screenshot with your phone buttons, then send it here.</p>'}
-    <p class="muted" id="csMsg" style="margin:8px 0 0"></p></div>
+    <p class="muted" id="csMsg" style="margin:8px 0 0"></p></details>
   <div class="sharebar hidden" id="csBar"><span><i></i> Your screen is being shared (view only)</span><button class="btn small stop" id="csStop">Stop sharing</button></div>
   <details class="as-card" id="csSound"><summary><b>Sound problems?</b> <span class="muted" id="csHeard"></span></summary>
     <p class="muted" style="margin:.4em 0">If you cannot hear the agent, or they cannot hear you, try these.</p>

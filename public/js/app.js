@@ -1,5 +1,5 @@
 // freecall.ng business app: sign in, take calls, history, messages, reports, team, settings.
-import { sb, cfg, configured, $, $$, esc, fmtDur, fmtTime, toast, store, unlockAudio, primeAudio, retryPlay, initNav, playRemote, startRinger, stopRinger, pickAudioMime, extForMime, configMissingHTML } from './lib.js';
+import { sb, cfg, configured, $, $$, esc, fmtDur, fmtTime, toast, store, unlockAudio, primeAudio, retryPlay, initNav, playRemote, startRinger, stopRinger, pickAudioMime, extForMime, configMissingHTML, banner } from './lib.js';
 import { createAssist, showResolution } from './assist.js';
 import { CallPeer } from './rtc.js';
 import { renderAuth, isRecoveryLink } from './auth.js';
@@ -33,7 +33,7 @@ async function boot() {
 }
 
 async function route() {
-  recovering = false;
+  recovering = false; root.classList.remove('shell');
   if (!session) return renderAuth(root, authOpts, new URLSearchParams(location.search).get('mode') === 'signup' ? 'up' : 'in'); // ?mode=signup opens Create account
   const { data: m } = await sb.from('members').select('*').eq('user_id', session.user.id).maybeSingle();
   if (!m) return showOnboarding();
@@ -44,6 +44,7 @@ async function route() {
 }
 
 function showOnboarding() {
+  root.classList.remove('shell');
   root.innerHTML = `
   <div class="top"><div class="wrap"><a class="logo" href="/">freecall.ng</a><button class="btn small ghost" style="color:var(--danfo);border-color:var(--danfo)" id="out">Sign out</button></div></div><div class="stripe"></div>
   <div class="wrap panel">
@@ -246,6 +247,7 @@ async function answer(c) {
     onHangup: () => endActive('The caller hung up.', false),
     onStats: (st) => active && active.assist && active.assist.onStats(st),
     onVideo: (v) => active && active.assist && active.assist.onVideo(v),
+    onPeerAway: (on) => banner('fc-away', on ? 'The caller left their screen, so you cannot hear them right now. The sound comes back when they return.' : ''),
     onCtl: (m) => active && active.assist && active.assist.onCtl(m),
   });
   try { await active.peer.start(); } catch (e) { toast(e.message || 'Could not start the call.'); endActive('Call could not start.'); }
@@ -363,7 +365,7 @@ async function play(bucket, path) {
   $('#player').innerHTML = `<audio controls autoplay src="${esc(data.signedUrl)}" style="width:100%;margin-top:12px"></audio>`;
 }
 function toCsv(calls, names) {
-  const q = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const q = (v) => '"' + String((v == null ? '' : v)).replace(/"/g, '""') + '"';
   const head = ['when', 'source', 'result', 'wait_seconds', 'duration_seconds', 'rating', 'agent', 'notes'];
   return [head.join(','), ...calls.map((c) => [c.created_at, c.source, c.answered_at ? 'answered' : 'missed', c.wait_seconds, c.duration_seconds, c.rating, names[c.agent_id], c.notes].map(q).join(','))].join('\n');
 }
