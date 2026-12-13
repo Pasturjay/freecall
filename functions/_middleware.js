@@ -3,7 +3,7 @@
 //  2. Adds strict security headers to every response, including the call page that the widget embeds.
 import { secEnabled, clientInfo, getConfig, ipHash, logEvent } from './_lib/sec.js';
 
-const RESERVED = new Set(['app', 'admin', 'index', 'api', 'privacy', 'terms', 'widget', 'config', 'sw', 'manifest', 'favicon', 'robots', '404', 'help', 'status', 'static', 'assets', 'about', 'contact', 'security', 'acceptable-use', 'sitemap', 'vendor', 'pricing', 'how-to-use', 'for-teams', 'billing', 'blog', 'docs', 'support', 'login', 'www', 'call']);
+const RESERVED = new Set(['app', 'admin', 'index', 'api', 'privacy', 'terms', 'widget', 'config', 'sw', 'manifest', 'favicon', 'robots', '404', 'help', 'status', 'static', 'assets', 'about', 'contact', 'security', 'acceptable-use', 'sitemap', 'vendor', 'pricing', 'how-to-use', 'for-teams', 'integrations', 'workspace', 'billing', 'blog', 'docs', 'support', 'login', 'www', 'call']);
 // The call page is meant to be embedded on other people's websites by widget.js. Everything else must never be framed.
 const isEmbeddable = (path) => {
   if (path === '/call' || path === '/call.html') return true;

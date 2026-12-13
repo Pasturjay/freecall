@@ -192,6 +192,7 @@ async function countNewMessages() {
 async function refreshWaiting() {
   const { data } = await sb.rpc('waiting_calls');
   waiting = data || [];
+  if (window.fcRoute) { try { waiting = await window.fcRoute(waiting); } catch { /* keep the full queue */ } }
   if (tab === 'live') renderWaitBox();
   updateRing();
 }
@@ -240,6 +241,7 @@ async function answer(c) {
   active = { assist: null, id: c.id, source: c.source, consent: !!c.consent_recording && !!biz.recording_enabled, stream, peer: null, rec: null, remote: null, timer: null, t0: null, muted: false };
   active.assist = createAssist(active, biz, { onMicSwap: rewireRecording });
   trackPresence(); drawActive(); refreshWaiting();
+  if (window.fcActive) window.fcActive(c.id);
   active.peer = new CallPeer({
     callId: c.id, role: 'agent', localStream: stream,
     onRemoteStream: (s) => { active.remote = s; playRemote(s); if (active.t0) startRecording(); },
@@ -296,6 +298,7 @@ function rewireRecording(stream) {
 
 async function endActive(msg, notify = true) {
   const a = active; if (!a || a.ending) return; a.ending = true;
+  if (window.fcActive) window.fcActive(null);
   clearInterval(a.timer);
   const notes = ($('#notes') && $('#notes').value.trim()) || '';
   const snap = a.assist.snapshot();

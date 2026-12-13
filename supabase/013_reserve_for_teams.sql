@@ -5,7 +5,7 @@ language plpgsql as $$
 begin
   if new.slug in ('app','api','call','login','admin','www','help','status','privacy','terms','about','contact','security','acceptable-use',
                   'widget','config','index','static','assets','support','billing','pricing','blog','docs','sw','manifest','favicon','robots',
-                  'sitemap','vendor','how-to-use','for-teams','how-it-works','partners','404') then
+                  'sitemap','vendor','how-to-use','for-teams','integrations','workspace','how-it-works','partners','404') then
     raise exception 'That link name is reserved. Please choose another.';
   end if;
   return new;

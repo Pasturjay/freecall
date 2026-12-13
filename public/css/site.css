@@ -323,3 +323,11 @@ h1 .y{color:var(--y);font-weight:inherit}
 @media(max-width:1000px){.c4,.c5{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:900px){.c3,.c2,.row2,.fqw{grid-template-columns:1fr}.chips{justify-content:flex-start}.dl2 div{grid-template-columns:1fr;gap:2px}}
 @media(max-width:560px){.c4,.c5{grid-template-columns:1fr}}
+/* integrations page */
+.fld{display:grid;gap:6px;margin-bottom:14px;font-size:.9rem;color:#B9BFD3}.fi,select.fi{width:100%;padding:.75em 1em;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--ink);font:inherit}
+select.fi option{color:#111}.chk{display:inline-flex;gap:8px;align-items:center;margin:0 16px 10px 0;color:#D5D9E8}
+.irow{display:flex;justify-content:space-between;gap:16px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}.irow:first-child{border-top:0}
+.iact{display:flex;gap:8px;flex-wrap:wrap}.mono{word-break:break-all}.cd.wide{margin-bottom:16px}
+@media(max-width:700px){.irow{flex-direction:column;align-items:flex-start}}
+.tb{width:100%;border-collapse:collapse;font-size:.92rem}.tb th,.tb td{text-align:left;padding:10px 12px;border-top:1px solid var(--line);vertical-align:top}.tb th{color:var(--mute);font-weight:600}
+details.irow summary{cursor:pointer;list-style:none}details.irow[open] summary{margin-bottom:10px}textarea.fi{min-height:70px}

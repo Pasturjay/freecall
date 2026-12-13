@@ -1,5 +1,5 @@
 // Customer-facing call page: freecall.ng/<slug>
-import { sb, cfg, configured, $, esc, fmtDur, clientKey, isInAppBrowser, pickAudioMime, extForMime, configMissingHTML, playRemote, primeAudio, banner } from './lib.js';
+import { sb, cfg, configured, $, esc, fmtDur, clientKey, isInAppBrowser, pickAudioMime, extForMime, configMissingHTML, playRemote, primeAudio, banner, lowData, setLowData } from './lib.js';
 import { createCallerAssist } from './caller-assist.js';
 import { CallPeer } from './rtc.js';
 
@@ -10,7 +10,7 @@ const source = (params.get('src') || 'link').slice(0, 80);
 if (params.get('embed')) document.body.classList.add('embed');
 
 let assist = null, biz = null, callId = null, peer = null, pollTimer = null, tickTimer = null, presenceCh = null, agentsOnline = 0;
-let started = 0, ended = false, stopMeter = null;
+let started = 0, ended = false, stopMeter = null, depts = [], deptId = null;
 
 const PHONE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.6a1 1 0 0 1-.25 1z"/></svg>';
 
@@ -36,6 +36,8 @@ async function init() {
   biz = data;
   if (biz.suspended) { return render('<h1>' + esc(biz.name) + '</h1><p>This call line is temporarily unavailable. Please try again later.</p>'); }
   document.title = 'Call ' + biz.name + ' free';
+  document.body.classList.toggle('lowdata', lowData());
+  try { const d = await sb.rpc('public_departments', { p_slug: slug }); depts = Array.isArray(d.data) ? d.data : []; } catch { depts = []; }
   // Listen for which agents are online (presence only, we do not announce ourselves).
   presenceCh = sb.channel('agents-' + biz.id, { config: { presence: { key: 'visitor-' + clientKey().slice(0, 8) } } });
   presenceCh.on('presence', { event: 'sync' }, () => {
@@ -55,15 +57,19 @@ function showHome() {
     <p id="avail">${open
       ? (avail ? '<span class="pill go">Agents online</span>' : '<span class="pill">Agents may be busy. You can wait in line.</span>')
       : '<span class="pill stop">Closed right now</span>'}</p>
+    ${open && depts.length ? `<p class="fine" style="margin-bottom:4px"><label for="dept">Who do you need?</label></p><select id="dept" style="width:100%;padding:12px;border-radius:12px;margin-bottom:10px;font:inherit">${depts.map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('')}</select>` : ''}
     ${open ? `<button class="callbtn" id="callBtn" aria-label="Call ${esc(biz.name)} free">${PHONE}<span>Call free</span></button>
     <p class="fine">No app. No airtime. A 5 minute call uses about 1 to 2 MB of data.</p>` : ''}
+    <p class="fine"><button class="linkbtn" id="ldBtn">${lowData() ? 'Low-data mode is on (tap to turn off)' : 'Slow connection? Turn on low-data mode'}</button></p>
     <p><button class="linkbtn" id="msgBtn">${open ? 'Prefer to leave a message?' : 'Leave a message'}</button></p>
     <p class="fine emerg">Not for emergencies. If someone is in danger, call your local emergency number.</p>`);
   const cb = $('#callBtn'); if (cb) cb.onclick = beforeCall;
   $('#msgBtn').onclick = showMessageForm;
+  const ld = $('#ldBtn'); if (ld) ld.onclick = () => { setLowData(!lowData()); showHome(); };
 }
 
 function beforeCall() {
+  const _d = $('#dept'); deptId = _d && _d.value ? _d.value : null;
   if (isInAppBrowser() && !navigator.mediaDevices) {
     return render(`<h1>Open in your browser</h1><p>This app blocks the microphone. Tap the menu (…) and choose “Open in browser”, or copy the link below into Chrome or Safari.</p><div class="codebox">${esc(location.origin + '/' + slug)}</div><p style="margin-top:14px"><button class="btn ghost" id="msgBtn">Leave a message instead</button></p>`),
       ($('#msgBtn').onclick = showMessageForm);
@@ -99,7 +105,8 @@ async function startCall(consent) {
     const { data, error } = await sb.rpc('start_call', { p_slug: slug, p_source: source, p_referrer: (document.referrer || '').slice(0, 200), p_consent: consent, p_client_key: clientKey() });
     if (error) throw error;
     if (!data) throw new Error('Too many call attempts from your network. Please wait a few minutes, or leave a message instead.');
-    callId = data; ended = false; assist = createCallerAssist(() => peer);
+    callId = data; ended = false;
+    if (deptId) sb.rpc('set_call_department', { p_call_id: callId, p_dept: deptId }).then(() => {}, () => {}); assist = createCallerAssist(() => peer);
     // Wake the agents' locked phones. Fire and forget: the call works the same if this fails.
     fetch('/api/push', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ call_id: callId }), keepalive: true }).catch(() => {});
     peer = new CallPeer({

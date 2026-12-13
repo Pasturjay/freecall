@@ -200,3 +200,7 @@ ol.csteps li.done{border-color:rgba(53,227,154,.5)}ol.csteps li.done span{text-d
 .stat-bad{color:#ff8a8a}
 .kpi.warnbox{border-color:#ff6b6b;background:rgba(255,107,107,.1)}
 .pill.warn{background:rgba(245,184,0,.14);border-color:rgba(245,184,0,.55);color:var(--y)}
+
+/* low-data mode: no motion, lighter visuals */
+.lowdata *{animation:none!important;transition:none!important;box-shadow:none!important;text-shadow:none!important}
+.lowdata .bg,.lowdata [class*=glow]{display:none!important}

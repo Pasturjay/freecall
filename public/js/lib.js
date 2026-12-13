@@ -29,6 +29,14 @@ export const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* ignore */ } },
 };
+// Low-data mode: on when the phone asks to save data, the network looks slow, or the person turned it on.
+export function lowData() {
+  const v = store.get('fc_lowdata');
+  if (v === '1') return true; if (v === '0') return false;
+  const c = navigator.connection || {};
+  return !!c.saveData || ['slow-2g', '2g', '3g'].includes(c.effectiveType);
+}
+export function setLowData(on) { store.set('fc_lowdata', on ? '1' : '0'); document.body.classList.toggle('lowdata', on); }
 export function clientKey() {
   let k = store.get('fc_key');
   if (!k) { k = crypto.randomUUID(); store.set('fc_key', k); }

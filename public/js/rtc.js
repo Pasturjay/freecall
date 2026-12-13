@@ -1,7 +1,7 @@
 // WebRTC call between a customer and an agent. Signalling goes over Supabase Realtime Broadcast.
 // Besides voice, one data channel carries: audio health reports, guide steps, screen-view requests and screenshots.
 // Screen sharing is view only: the customer sends video, the agent only receives it and can never control anything.
-import { sb, getIceServers, banner, retryPlay } from './lib.js';
+import { sb, getIceServers, banner, retryPlay, lowData } from './lib.js';
 
 const now = () => Date.now();
 const defaultPlaying = () => { const a = typeof document !== 'undefined' && document.getElementById('remote'); return a ? !a.paused && !!a.srcObject : true; };
@@ -75,6 +75,7 @@ export class CallPeer {
   makePc(addTracks = true) {
     const pc = new RTCPeerConnection({ iceServers: this.ice, iceTransportPolicy: this.relayOnly ? 'relay' : 'all', bundlePolicy: 'max-bundle' });
     if (addTracks) this.localStream.getTracks().forEach((t) => pc.addTrack(t, this.localStream));
+    if (lowData()) setTimeout(() => { try { pc.getSenders().forEach((s) => { if (s.track && s.track.kind === 'audio') { const p = s.getParameters(); p.encodings = p.encodings && p.encodings.length ? p.encodings : [{}]; p.encodings[0].maxBitrate = 16000; s.setParameters(p).catch(() => {}); } }); } catch { /* ignore */ } }, 0);
     if (this.role === 'customer') this.setupDc(pc.createDataChannel('fc', { ordered: true }));
     else pc.ondatachannel = (e) => this.setupDc(e.channel);
     pc.ontrack = (e) => {
